@@ -1,36 +1,7 @@
-/*
- * This source file is part of RmlUi, the HTML/CSS Interface Middleware
- *
- * For the latest information, see http://github.com/mikke89/RmlUi
- *
- * Copyright (c) 2008-2010 CodePoint Ltd, Shift Technology Ltd
- * Copyright (c) 2019-2023 The RmlUi Team, and contributors
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- * THE SOFTWARE.
- *
- */
-
 #include "../../Include/RmlUi/Core/Math.h"
 #include "../../Include/RmlUi/Core/Types.h"
-#include <math.h>
-#include <stdlib.h>
-#include <time.h>
+#include <cmath>
+#include <cstdlib>
 
 namespace Rml {
 
@@ -45,52 +16,52 @@ namespace Math {
 
 	RMLUICORE_API float Absolute(float value)
 	{
-		return fabsf(value);
+		return std::abs(value);
 	}
 
 	RMLUICORE_API int Absolute(int value)
 	{
-		return abs(value);
+		return std::abs(value);
 	}
 
 	RMLUICORE_API Vector2f Absolute(Vector2f value)
 	{
-		return {fabsf(value.x), fabsf(value.y)};
+		return {std::abs(value.x), std::abs(value.y)};
 	}
 
 	RMLUICORE_API float Cos(float angle)
 	{
-		return cosf(angle);
+		return std::cos(angle);
 	}
 
 	RMLUICORE_API float ACos(float value)
 	{
-		return acosf(value);
+		return std::acos(value);
 	}
 
 	RMLUICORE_API float Sin(float angle)
 	{
-		return sinf(angle);
+		return std::sin(angle);
 	}
 
-	RMLUICORE_API float ASin(float angle)
+	RMLUICORE_API float ASin(float value)
 	{
-		return asinf(angle);
+		return std::asin(value);
 	}
 
 	RMLUICORE_API float Tan(float angle)
 	{
-		return tanf(angle);
+		return std::tan(angle);
 	}
 
 	RMLUICORE_API float ATan2(float y, float x)
 	{
-		return atan2f(y, x);
+		return std::atan2(y, x);
 	}
 
 	RMLUICORE_API float Exp(float value)
 	{
-		return expf(value);
+		return std::exp(value);
 	}
 
 	RMLUICORE_API int Log2(int value)
@@ -116,32 +87,35 @@ namespace Math {
 
 	RMLUICORE_API float NormaliseAngle(float angle)
 	{
-		return fmodf(angle, RMLUI_PI * 2.0f);
+		float result = std::fmod(angle, RMLUI_PI * 2.0f);
+		if (result < 0.f)
+			result += RMLUI_PI * 2.0f;
+		return result;
 	}
 
 	RMLUICORE_API float SquareRoot(float value)
 	{
-		return sqrtf(value);
+		return std::sqrt(value);
 	}
 
 	RMLUICORE_API float Round(float value)
 	{
-		return roundf(value);
+		return std::floor(value + 0.5f);
 	}
 
 	RMLUICORE_API double Round(double value)
 	{
-		return round(value);
+		return std::floor(value + 0.5);
 	}
 
 	RMLUICORE_API float RoundUp(float value)
 	{
-		return ceilf(value);
+		return std::ceil(value);
 	}
 
 	RMLUICORE_API float RoundDown(float value)
 	{
-		return floorf(value);
+		return std::floor(value);
 	}
 
 	RMLUICORE_API int RoundToInteger(float value)
@@ -154,17 +128,17 @@ namespace Math {
 
 	RMLUICORE_API int RoundUpToInteger(float value)
 	{
-		return int(ceilf(value));
+		return int(std::ceil(value));
 	}
 
 	RMLUICORE_API int RoundDownToInteger(float value)
 	{
-		return int(floorf(value));
+		return int(std::floor(value));
 	}
 
 	RMLUICORE_API float DecomposeFractionalIntegral(float value, float* integral)
 	{
-		return modff(value, integral);
+		return std::modf(value, integral);
 	}
 
 	RMLUICORE_API void SnapToPixelGrid(float& offset, float& width)
@@ -181,11 +155,23 @@ namespace Math {
 		size = bottom_right.Round() - position;
 	}
 
+	RMLUICORE_API void SnapToPixelGrid(Rectanglef& rectangle)
+	{
+		rectangle = Rectanglef::FromCorners(rectangle.TopLeft().Round(), rectangle.BottomRight().Round());
+	}
+
 	RMLUICORE_API void ExpandToPixelGrid(Vector2f& position, Vector2f& size)
 	{
 		const Vector2f bottom_right = position + size;
 		position = Vector2f(std::floor(position.x), std::floor(position.y));
 		size = Vector2f(std::ceil(bottom_right.x), std::ceil(bottom_right.y)) - position;
+	}
+
+	RMLUICORE_API void ExpandToPixelGrid(Rectanglef& rectangle)
+	{
+		const Vector2f top_left = {std::floor(rectangle.Left()), std::floor(rectangle.Top())};
+		const Vector2f bottom_right = {std::ceil(rectangle.Right()), std::ceil(rectangle.Bottom())};
+		rectangle = Rectanglef::FromCorners(top_left, bottom_right);
 	}
 
 	RMLUICORE_API int ToPowerOfTwo(int number)
@@ -223,12 +209,12 @@ namespace Math {
 
 	RMLUICORE_API float RandomReal(float max_value)
 	{
-		return (rand() / (float)RAND_MAX) * max_value;
+		return (std::rand() / (float)RAND_MAX) * max_value;
 	}
 
 	RMLUICORE_API int RandomInteger(int max_value)
 	{
-		return (rand() % max_value);
+		return (std::rand() % max_value);
 	}
 
 	RMLUICORE_API bool RandomBool()
@@ -269,9 +255,9 @@ namespace Math {
 		return Vector2i(Clamp(value.x, min.x, max.x), Clamp(value.y, min.y, max.y));
 	}
 
-	Colourb RoundedLerp(float t, Colourb v0, Colourb v1)
+	ColourbPremultiplied RoundedLerp(float t, ColourbPremultiplied v0, ColourbPremultiplied v1)
 	{
-		return Colourb{
+		return ColourbPremultiplied{
 			static_cast<unsigned char>(RoundToInteger(Lerp(t, static_cast<float>(v0[0]), static_cast<float>(v1[0])))),
 			static_cast<unsigned char>(RoundToInteger(Lerp(t, static_cast<float>(v0[1]), static_cast<float>(v1[1])))),
 			static_cast<unsigned char>(RoundToInteger(Lerp(t, static_cast<float>(v0[2]), static_cast<float>(v1[2])))),

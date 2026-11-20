@@ -1,42 +1,17 @@
-/*
- * This source file is part of RmlUi, the HTML/CSS Interface Middleware
- *
- * For the latest information, see http://github.com/mikke89/RmlUi
- *
- * Copyright (c) 2008-2010 CodePoint Ltd, Shift Technology Ltd
- * Copyright (c) 2019-2023 The RmlUi Team, and contributors
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- * THE SOFTWARE.
- *
- */
-
 #include "ElementImage.h"
 #include "../../../Include/RmlUi/Core/ComputedValues.h"
 #include "../../../Include/RmlUi/Core/ElementDocument.h"
 #include "../../../Include/RmlUi/Core/ElementUtilities.h"
-#include "../../../Include/RmlUi/Core/GeometryUtilities.h"
+#include "../../../Include/RmlUi/Core/MeshUtilities.h"
 #include "../../../Include/RmlUi/Core/PropertyIdSet.h"
 #include "../../../Include/RmlUi/Core/StyleSheet.h"
+#include "../../../Include/RmlUi/Core/Texture.h"
 #include "../../../Include/RmlUi/Core/URL.h"
 #include "../TextureDatabase.h"
 
 namespace Rml {
+
+RMLUI_RTTI_Define(ElementImage)
 
 ElementImage::ElementImage(const String& tag) : Element(tag), dimensions(-1, -1), rect_source(RectSource::None)
 {
@@ -49,34 +24,55 @@ ElementImage::~ElementImage() {}
 
 bool ElementImage::GetIntrinsicDimensions(Vector2f& _dimensions, float& _ratio)
 {
-	// Check if we need to reload the texture.
-	if (texture_dirty)
-		LoadTexture();
+	EnsureSourceLoaded();
 
-	// Calculate the x dimension.
-	if (HasAttribute("width"))
-		dimensions.x = GetAttribute<float>("width", -1);
-	else if (rect_source == RectSource::None)
-		dimensions.x = (float)texture.GetDimensions().x;
+	if (rect_source == RectSource::None)
+	{
+		dimensions = Vector2f(texture.GetDimensions());
+	}
 	else
-		dimensions.x = rect.Width();
+	{
+		dimensions = rect.Size();
+	}
 
-	// Calculate the y dimension.
-	if (HasAttribute("height"))
-		dimensions.y = GetAttribute<float>("height", -1);
-	else if (rect_source == RectSource::None)
-		dimensions.y = (float)texture.GetDimensions().y;
-	else
-		dimensions.y = rect.Height();
+	if (dimensions.y > 0)
+	{
+		_ratio = dimensions.x / dimensions.y;
+
+		// Scale intrinsic size based on attributes. CSS properties can in turn override these attributes, see LayoutDetails.
+		auto requested_width = GetAttribute<float>("width", -1);
+		auto requested_height = GetAttribute<float>("height", -1);
+		if (requested_height > 0 && requested_width > 0)
+		{
+			// If both a height and width are set update the ratio to match
+			_ratio = requested_width / requested_height;
+			dimensions.x = requested_width;
+			dimensions.y = requested_height;
+		}
+		else if (requested_height > 0)
+		{
+			dimensions.x = requested_height * _ratio;
+			dimensions.y = requested_height;
+		}
+		else if (requested_width > 0)
+		{
+			dimensions.x = requested_width;
+			dimensions.y = requested_width / _ratio;
+		}
+	}
 
 	dimensions *= dimensions_scale;
 
 	// Return the calculated dimensions. If this changes the size of the element, it will result in
 	// a call to 'onresize' below which will regenerate the geometry.
 	_dimensions = dimensions;
-	_ratio = dimensions.x / dimensions.y;
 
 	return true;
+}
+void ElementImage::EnsureSourceLoaded()
+{
+	if (texture_dirty)
+		LoadTexture();
 }
 
 void ElementImage::OnRender()
@@ -85,8 +81,7 @@ void ElementImage::OnRender()
 	if (geometry_dirty)
 		GenerateGeometry();
 
-	// Render the geometry beginning at this element's content region.
-	geometry.Render(GetAbsoluteOffset(BoxArea::Content).Round());
+	geometry.Render(GetAbsoluteOffset(BoxArea::Border), texture);
 }
 
 void ElementImage::OnAttributeChange(const ElementAttributes& changed_attributes)
@@ -130,9 +125,7 @@ void ElementImage::OnPropertyChange(const PropertyIdSet& changed_properties)
 	Element::OnPropertyChange(changed_properties);
 
 	if (changed_properties.Contains(PropertyId::ImageColor) || changed_properties.Contains(PropertyId::Opacity))
-	{
-		GenerateGeometry();
-	}
+		geometry_dirty = true;
 }
 
 void ElementImage::OnChildAdd(Element* child)
@@ -141,14 +134,12 @@ void ElementImage::OnChildAdd(Element* child)
 	// texture won't actually be loaded from the backend before it is shown. However, only do this if we have an active context so that the dp-ratio
 	// can be retrieved. If there is no context now the texture loading will be deferred until the next layout update.
 	if (child == this && texture_dirty && GetContext())
-	{
 		LoadTexture();
-	}
 }
 
 void ElementImage::OnResize()
 {
-	GenerateGeometry();
+	geometry_dirty = true;
 }
 
 void ElementImage::OnDpRatioChange()
@@ -169,13 +160,7 @@ void ElementImage::OnStyleSheetChange()
 void ElementImage::GenerateGeometry()
 {
 	// Release the old geometry before specifying the new vertices.
-	geometry.Release(true);
-
-	Vector<Vertex>& vertices = geometry.GetVertices();
-	Vector<int>& indices = geometry.GetIndices();
-
-	vertices.resize(4);
-	indices.resize(6);
+	Mesh mesh = geometry.Release(Geometry::ReleaseMode::ClearMesh);
 
 	// Generate the texture coordinates.
 	Vector2f texcoords[2];
@@ -192,14 +177,13 @@ void ElementImage::GenerateGeometry()
 	}
 
 	const ComputedValues& computed = GetComputedValues();
+	const ColourbPremultiplied quad_colour = computed.image_color().ToPremultiplied(computed.opacity());
+	const RenderBox render_box = GetRenderBox(BoxArea::Content);
 
-	float opacity = computed.opacity();
-	Colourb quad_colour = computed.image_color();
-	quad_colour.alpha = (byte)(opacity * (float)quad_colour.alpha);
+	MeshUtilities::GenerateQuad(mesh, render_box.GetFillOffset(), render_box.GetFillSize(), quad_colour, texcoords[0], texcoords[1]);
 
-	Vector2f quad_size = GetBox().GetSize(BoxArea::Content).Round();
-
-	GeometryUtilities::GenerateQuad(&vertices[0], &indices[0], Vector2f(0, 0), quad_size, quad_colour, texcoords[0], texcoords[1]);
+	if (RenderManager* render_manager = GetRenderManager())
+		geometry = render_manager->MakeGeometry(std::move(mesh));
 
 	geometry_dirty = false;
 }
@@ -209,6 +193,13 @@ bool ElementImage::LoadTexture()
 	texture_dirty = false;
 	geometry_dirty = true;
 	dimensions_scale = 1.0f;
+
+	RenderManager* render_manager = GetRenderManager();
+	if (!render_manager)
+	{
+		texture = {};
+		return false;
+	}
 
 	const float dp_ratio = ElementUtilities::GetDensityIndependentPixelRatio(this);
 
@@ -227,7 +218,7 @@ bool ElementImage::LoadTexture()
 				{
 					rect = sprite->rectangle;
 					rect_source = RectSource::Sprite;
-					texture = sprite->sprite_sheet->texture;
+					texture = sprite->sprite_sheet->texture_source.GetTexture(*render_manager);
 					dimensions_scale = sprite->sprite_sheet->display_scale * dp_ratio;
 					valid_sprite = true;
 				}
@@ -236,7 +227,7 @@ bool ElementImage::LoadTexture()
 
 		if (!valid_sprite)
 		{
-			texture = Texture();
+			texture = {};
 			rect_source = RectSource::None;
 			UpdateRect();
 			Log::Message(Log::LT_WARNING, "Could not find sprite '%s' specified in img element %s", sprite_name.c_str(), GetAddress().c_str());
@@ -249,7 +240,7 @@ bool ElementImage::LoadTexture()
 		const String source_name = GetAttribute<String>("src", "");
 		if (source_name.empty())
 		{
-			texture = Texture();
+			texture = {};
 			rect_source = RectSource::None;
 			return false;
 		}
@@ -259,13 +250,10 @@ bool ElementImage::LoadTexture()
 		if (ElementDocument* document = GetOwnerDocument())
 			source_url.SetURL(document->GetSourceURL());
 
-		texture.Set(source_name, source_url.GetPath());
+		texture = render_manager->LoadTexture(source_name, source_url.GetPath());
 
 		dimensions_scale = dp_ratio;
 	}
-
-	// Set the texture onto our geometry object.
-	geometry.SetTexture(&texture);
 
 	return true;
 }

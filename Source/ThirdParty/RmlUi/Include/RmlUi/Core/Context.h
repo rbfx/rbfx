@@ -1,33 +1,4 @@
-/*
- * This source file is part of RmlUi, the HTML/CSS Interface Middleware
- *
- * For the latest information, see http://github.com/mikke89/RmlUi
- *
- * Copyright (c) 2008-2010 CodePoint Ltd, Shift Technology Ltd
- * Copyright (c) 2019-2023 The RmlUi Team, and contributors
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- * THE SOFTWARE.
- *
- */
-
-#ifndef RMLUI_CORE_CONTEXT_H
-#define RMLUI_CORE_CONTEXT_H
+#pragma once
 
 #include "Header.h"
 #include "Input.h"
@@ -46,20 +17,21 @@ class DataModel;
 class DataModelConstructor;
 class DataTypeRegister;
 class ScrollController;
+class RenderManager;
+class TextInputHandler;
 enum class EventId : uint16_t;
 
 /**
-    A context for storing, rendering and processing RML documents. Multiple contexts can exist simultaneously.
-
-    @author Peter Curry
+    A context for storing, rendering, and processing RML documents. Multiple contexts can exist simultaneously.
  */
 
 class RMLUICORE_API Context : public ScriptInterface {
 public:
-	/// Constructs a new, uninitialised context. This should not be called directly, use CreateContext()
-	/// instead.
+	/// Constructs a new, uninitialised context. This should not be called directly, use CreateContext() instead.
 	/// @param[in] name The name of the context.
-	Context(const String& name);
+	/// @param[in] render_manager The render manager used for this context.
+	/// @param[in] text_input_handler The text input handler used for this context.
+	Context(const String& name, RenderManager* render_manager, TextInputHandler* text_input_handler);
 	/// Destroys a context.
 	virtual ~Context();
 
@@ -74,15 +46,15 @@ public:
 	/// @return The current dimensions of the context.
 	Vector2i GetDimensions() const;
 
-	/// Changes the size ratio of 'dp' unit to 'px' unit
+	/// Changes the ratio of the 'dp' unit to the 'px' unit.
 	/// @param[in] dp_ratio The new density-independent pixel ratio of the context.
-	void SetDensityIndependentPixelRatio(float density_independent_pixel_ratio);
-	/// Returns the size ratio of 'dp' unit to 'px' unit
+	void SetDensityIndependentPixelRatio(float dp_ratio);
+	/// Returns the ratio of the 'dp' unit to the 'px' unit.
 	/// @return The current density-independent pixel ratio of the context.
 	float GetDensityIndependentPixelRatio() const;
 
 	/// Updates all elements in the context's documents.
-	/// This must be called before Context::Render, but after any elements have been changed, added or removed.
+	/// This must be called before Context::Render, but after any elements have been changed, added, or removed.
 	bool Update();
 	/// Renders all visible elements in the context's documents.
 	bool Render();
@@ -114,8 +86,8 @@ public:
 	void UnloadAllDocuments();
 
 	/// Enable or disable handling of the mouse cursor from this context.
-	/// When enabled, changes to the cursor name is transmitted through the system interface.
-	/// @param[in] show True to enable mouse cursor handling, false to disable.
+	/// When enabled, changes to the cursor name are passed to the system interface.
+	/// @param[in] enable True to enable mouse cursor handling, false to disable.
 	void EnableMouseCursor(bool enable);
 
 	/// Activate or deactivate a media theme. Themes can be used in RCSS media queries.
@@ -148,11 +120,11 @@ public:
 	/// @return The root element.
 	Element* GetRootElement();
 
-	// Returns the youngest descendent of the given element which is under the given point in screen coordinates.
-	// @param[in] point The point to test.
-	// @param[in] ignore_element If set, this element and its descendents will be ignored.
-	// @param[in] element Used internally.
-	// @return The element under the point, or nullptr if nothing is.
+	/// Returns the youngest descendent of the given element which is under the given point in screen coordinates.
+	/// @param[in] point The point to test.
+	/// @param[in] ignore_element If set, this element and its descendents will be ignored.
+	/// @param[in] element Used internally.
+	/// @return The element under the point, or nullptr if nothing is.
 	Element* GetElementAtPoint(Vector2f point, const Element* ignore_element = nullptr, Element* element = nullptr) const;
 
 	/// Brings the document to the front of the document stack.
@@ -178,19 +150,19 @@ public:
 
 	/// Sends a key down event into this context.
 	/// @param[in] key_identifier The key pressed.
-	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc) keys; this should be generated by ORing together
+	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc.) keys; this should be generated by ORing together
 	/// members of the Input::KeyModifier enumeration.
 	/// @return True if the event was not consumed (ie, was prevented from propagating by an element), false if it was.
 	bool ProcessKeyDown(Input::KeyIdentifier key_identifier, int key_modifier_state);
 	/// Sends a key up event into this context.
 	/// @param[in] key_identifier The key released.
-	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc) keys; this should be generated by ORing together
+	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc.) keys; this should be generated by ORing together
 	/// members of the Input::KeyModifier enumeration.
 	/// @return True if the event was not consumed (ie, was prevented from propagating by an element), false if it was.
 	bool ProcessKeyUp(Input::KeyIdentifier key_identifier, int key_modifier_state);
 
-	/// Sends a single unicode character as text input into this context.
-	/// @param[in] character The unicode code point to send into this context.
+	/// Sends a single Unicode character as text input into this context.
+	/// @param[in] character The Unicode code point to send into this context.
 	/// @return True if the event was not consumed (ie, was prevented from propagating by an element), false if it was.
 	bool ProcessTextInput(Character character);
 	/// Sends a single ascii character as text input into this context.
@@ -203,19 +175,19 @@ public:
 	/// Sends a mouse movement event into this context.
 	/// @param[in] x The x-coordinate of the mouse cursor, in window-coordinates (ie, 0 should be the left of the client area).
 	/// @param[in] y The y-coordinate of the mouse cursor, in window-coordinates (ie, 0 should be the top of the client area).
-	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc) keys; this should be generated by ORing together
+	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc.) keys; this should be generated by ORing together
 	/// members of the Input::KeyModifier enumeration.
 	/// @return True if the mouse is not interacting with any elements in the context (see 'IsMouseInteracting'), otherwise false.
 	bool ProcessMouseMove(int x, int y, int key_modifier_state);
 	/// Sends a mouse-button down event into this context.
-	/// @param[in] button_index The index of the button that was pressed; 0 for the left button, 1 for right, and 2 for middle button.
-	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc) keys; this should be generated by ORing together
+	/// @param[in] button_index The index of the button that was pressed. Left: 0, Right: 1, Middle: 2.
+	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc.) keys; this should be generated by ORing together
 	/// members of the Input::KeyModifier enumeration.
 	/// @return True if the mouse is not interacting with any elements in the context (see 'IsMouseInteracting'), otherwise false.
 	bool ProcessMouseButtonDown(int button_index, int key_modifier_state);
 	/// Sends a mouse-button up event into this context.
-	/// @param[in] button_index The index of the button that was release; 0 for the left button, 1 for right, and 2 for middle button.
-	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc) keys; this should be generated by ORing together
+	/// @param[in] button_index The index of the button that was release. Left: 0, Right: 1, Middle: 2.
+	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc.) keys; this should be generated by ORing together
 	/// members of the Input::KeyModifier enumeration.
 	/// @return True if the mouse is not interacting with any elements in the context (see 'IsMouseInteracting'), otherwise false.
 	bool ProcessMouseButtonUp(int button_index, int key_modifier_state);
@@ -224,15 +196,38 @@ public:
 	bool ProcessMouseWheel(float wheel_delta, int key_modifier_state);
 	/// Sends a mousescroll event into this context, and scrolls the document unless the event was stopped from propagating.
 	/// @param[in] wheel_delta The mouse-wheel movement this frame, with positive values being directed right and down.
-	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc) keys; this should be generated by ORing together
+	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc.) keys; this should be generated by ORing together
 	/// members of the Input::KeyModifier enumeration.
 	/// @return True if the event was not consumed (ie, was prevented from propagating by an element), false if it was.
 	bool ProcessMouseWheel(Vector2f wheel_delta, int key_modifier_state);
 	/// Tells the context the mouse has left the window. This removes any hover state from all elements and prevents 'Update()' from setting the hover
 	/// state for elements under the mouse.
 	/// @return True if the mouse is not interacting with any elements in the context (see 'IsMouseInteracting'), otherwise false.
-	/// @note The mouse is considered activate again after the next call to 'ProcessMouseMove()'.
+	/// @note The mouse is considered activated again after the next call to 'ProcessMouseMove()'.
 	bool ProcessMouseLeave();
+
+	/// Process touch movements for this context.
+	/// @param[in] touches List of touches.
+	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc.) keys; this should be generated by ORing together
+	/// members of the Input::KeyModifier enumeration.
+	/// @return True if no touch points are interacting with any elements in the context, otherwise false.
+	bool ProcessTouchMove(const TouchList& touches, int key_modifier_state);
+	/// Process touch start (press) for this context.
+	/// @param[in] touches List of touches.
+	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc.) keys; this should be generated by ORing together
+	/// members of the Input::KeyModifier enumeration.
+	/// @return True if no touch points are interacting with any elements in the context, otherwise false.
+	bool ProcessTouchStart(const TouchList& touches, int key_modifier_state);
+	/// Process touch end (release) for this context.
+	/// @param[in] touches List of touches.
+	/// @param[in] key_modifier_state The state of key modifiers (shift, control, caps-lock, etc.) keys; this should be generated by ORing together
+	/// members of the Input::KeyModifier enumeration.
+	/// @return True if no touch points are interacting with any elements in the context, otherwise false.
+	bool ProcessTouchEnd(const TouchList& touches, int key_modifier_state);
+	/// Process touch cancel for this context.
+	/// @param[in] touches List of touches.
+	/// @return True if no touch points are interacting with any elements in the context, otherwise false.
+	bool ProcessTouchCancel(const TouchList& touches);
 
 	/// Returns a hint on whether the mouse is currently interacting with any elements in this context, based on previously submitted
 	/// 'ProcessMouse...()' commands.
@@ -246,14 +241,11 @@ public:
 	/// @param[in] speed_factor A factor for adjusting the final smooth scrolling speed, must be strictly positive, defaults to 1.0.
 	void SetDefaultScrollBehavior(ScrollBehavior scroll_behavior, float speed_factor);
 
-	/// Gets the current clipping region for the render traversal
-	/// @param[out] origin The clipping origin
-	/// @param[out] dimensions The clipping dimensions
-	bool GetActiveClipRegion(Vector2i& origin, Vector2i& dimensions) const;
-	/// Sets the current clipping region for the render traversal
-	/// @param[out] origin The clipping origin
-	/// @param[out] dimensions The clipping dimensions
-	void SetActiveClipRegion(Vector2i origin, Vector2i dimensions);
+	/// Retrieves the render manager which can be used to submit changes to the render state.
+	RenderManager& GetRenderManager();
+
+	/// Retrieves the text input handler.
+	TextInputHandler* GetTextInputHandler() const;
 
 	/// Sets the instancer to use for releasing this object.
 	/// @param[in] instancer The context's instancer.
@@ -263,40 +255,42 @@ public:
 	/// The returned constructor can be used to bind data variables. Elements can bind to the model using the attribute 'data-model="name"'.
 	/// @param[in] name The name of the data model.
 	/// @param[in] data_type_register The data type register to use for the data model, or null to use the default register.
+	/// @param[in] allow_missing_variables If true, allows variables to be bound after document load. Views referencing
+	///            not-yet-bound variables will silently produce default values until the variable is bound and dirtied.
 	/// @return A constructor for the data model, or empty if it could not be created.
-	DataModelConstructor CreateDataModel(const String& name, DataTypeRegister* data_type_register = nullptr);
+	DataModelConstructor CreateDataModel(const String& name, DataTypeRegister* data_type_register = nullptr, bool allow_missing_variables = false);
 	/// Retrieves the constructor for an existing data model.
 	/// The returned constructor can be used to add additional bindings to an existing model.
 	/// @param[in] name The name of the data model.
 	/// @return A constructor for the data model, or empty if it could not be found.
 	DataModelConstructor GetDataModel(const String& name);
+	/// Retrieves all data models in this context.
+	/// @return A map of all data models in this context, keyed by their name.
+	UnorderedMap<String, DataModelConstructor> GetDataModels() const;
 	/// Removes the given data model.
-	/// This also removes all data views, controllers and bindings contained by the data model.
+	/// This also removes all data views, controllers, and bindings contained by the data model.
 	/// @warning Invalidates all handles and constructors pointing to the data model.
 	/// @param[in] name The name of the data model.
-	/// @return True if succesfully removed, false if no data model was found.
+	/// @return True if successfully removed, false if no data model was found.
 	bool RemoveDataModel(const String& name);
 
-	/// This will set the documents base <tag> before creation. Default = "body"
+	/// Sets the base tag name of documents before creation. Default: "body".
 	/// @param[in] tag The name of the base tag. Example: "html"
 	void SetDocumentsBaseTag(const String& tag);
-	/// Gets the name of the documents base tag.
-	/// @return The current documents base tag name.
+	/// Gets the base tag name of documents.
+	/// @return The current base tag name of documents.
 	const String& GetDocumentsBaseTag();
 
-	/// Updates the time until Update should get called again. This can be used by elements
-	/// and the app to implement on demand rendering and thus drastically save CPU/GPU and
-	/// reduce power consumption during inactivity. The context stores the lowest requested
-	/// timestamp, which can later retrieved using GetNextUpdateDelay().
-	/// @param[in] delay Maximum time until next update
+	/// Updates the time until Update() should get called again. This can be used by elements and the application to
+	/// implement on-demand rendering and thus drastically save CPU/GPU and reduce power consumption during inactivity.
+	/// The context stores the lowest requested timestamp, which can later be retrieved using GetNextUpdateDelay().
+	/// @param[in] delay Maximum time until next update.
 	void RequestNextUpdate(double delay);
-
-	/// Get the max delay until update and render should get called again. An application can choose
-	/// to only call update and render once the time has elapsed, but theres no harm in doing so
-	/// more often. The returned value can be infinity, in which case update should be invoked after
-	/// user input was received. A value of 0 means "render as fast as possible", for example if
-	/// an animation is playing.
-	/// @return Time until next update is expected.
+	/// Get the max delay until Update() and Render() should get called again. An application can choose to only call
+	/// update and render once the time has elapsed, but there's no harm in doing so more often. The returned value can
+	/// be infinity, in which case Update() should be invoked after user input was received. A value of 0 means "render
+	/// as fast as possible", for example if an animation is playing.
+	/// @return Time until the next update is expected.
 	double GetNextUpdateDelay() const;
 
 protected:
@@ -305,8 +299,11 @@ protected:
 private:
 	String name;
 	Vector2i dimensions;
-	float density_independent_pixel_ratio;
+	float density_independent_pixel_ratio = 1.f;
 	String documents_base_tag = "body";
+
+	// Wrapper around the render interface for tracking the render state.
+	RenderManager* render_manager;
 
 	SmallUnorderedSet<String> active_themes;
 
@@ -344,6 +341,20 @@ private:
 	Vector2i mouse_position;
 	bool mouse_active;
 
+	// The current state of Touches, required to implement proper inertia scrolling.
+	struct TouchState {
+		bool scrolling_right = false;
+		bool scrolling_down = false;
+		Vector2f start_position;
+		Vector2f inertia_position;
+		Vector2f last_position;
+		Element* scroll_container = nullptr;
+		double scrolling_last_time = 0;
+		double scrolling_start_time_x = 0;
+		double scrolling_start_time_y = 0;
+	};
+	SmallUnorderedMap<TouchId, TouchState> touch_states;
+
 	// Controller for various scroll behavior modes.
 	UniquePtr<ScrollController> scroll_controller; // [not-null]
 
@@ -362,24 +373,22 @@ private:
 	// Used when dragging a cloned object.
 	Element* drag_clone;
 
-	// The element currently being dragged over; this is equivalent to hover, but only set while an element is being
+	// The element currently being dragged over. This is equivalent to hover, but only set while an element is being
 	// dragged, and excludes the dragged element.
 	Element* drag_hover;
 	// Set of elements that are currently being dragged over; this differs from the hover state as the dragged element
 	// itself can't be part of it.
 	ElementSet drag_hover_chain;
 
-	Vector2i clip_origin;
-	Vector2i clip_dimensions;
-
-	using DataModels = UnorderedMap<String, UniquePtr<DataModel>>;
-	DataModels data_models;
+	UnorderedMap<String, UniquePtr<DataModel>> data_models;
 
 	UniquePtr<DataTypeRegister> default_data_type_register;
 
+	TextInputHandler* text_input_handler;
+
 	// Time in seconds until Update and Render should be called again. This allows applications to only redraw the ui if needed.
 	// See RequestNextUpdate() and NextUpdateRequested() for details.
-	double next_update_timeout;
+	double next_update_timeout = 0;
 
 	// Internal callback for when an element is detached or removed from the hierarchy.
 	void OnElementDetach(Element* element);
@@ -392,10 +401,12 @@ private:
 	// Updates the current hover elements, sending required events.
 	void UpdateHoverChain(Vector2i old_mouse_position, int key_modifier_state = 0, Dictionary* out_parameters = nullptr,
 		Dictionary* out_drag_parameters = nullptr);
+	// Resets the current active element and its chain.
+	void ResetActiveChain();
 
 	// Creates the drag clone from the given element. The old drag clone will be released if necessary.
 	void CreateDragClone(Element* element);
-	// Releases the drag clone, if one exists.
+	// Releases the drag clone if one exists.
 	void ReleaseDragClone();
 
 	// Scroll the target by the given amount, using smooth scrolling.
@@ -416,6 +427,17 @@ private:
 	// Releases all unloaded documents pending destruction.
 	void ReleaseUnloadedDocuments();
 
+	// Helper method to lookup TouchState by touch id.
+	TouchState* LookupTouch(TouchId identifier);
+	// Process a single touch movement for this context.
+	bool ProcessTouchMove(const Touch& touch, int key_modifier_state);
+	// Process a single touch press for this context.
+	bool ProcessTouchStart(const Touch& touch, int key_modifier_state);
+	// Process a single touch release for this context.
+	bool ProcessTouchEnd(const Touch& touch, int key_modifier_state);
+	// Cancel processing a touch for this context.
+	bool ProcessTouchCancel(const Touch& touch);
+
 	// Sends the specified event to all elements in new_items that don't appear in old_items.
 	static void SendEvents(const ElementSet& old_items, const ElementSet& new_items, EventId id, const Dictionary& parameters);
 
@@ -423,4 +445,3 @@ private:
 };
 
 } // namespace Rml
-#endif

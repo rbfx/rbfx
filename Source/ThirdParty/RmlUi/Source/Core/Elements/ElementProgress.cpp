@@ -1,44 +1,19 @@
-/*
- * This source file is part of RmlUi, the HTML/CSS Interface Middleware
- *
- * For the latest information, see http://github.com/mikke89/RmlUi
- *
- * Copyright (c) 2008-2010 CodePoint Ltd, Shift Technology Ltd
- * Copyright (c) 2019-2023 The RmlUi Team, and contributors
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- * THE SOFTWARE.
- *
- */
-
 #include "../../../Include/RmlUi/Core/Elements/ElementProgress.h"
 #include "../../../Include/RmlUi/Core/ComputedValues.h"
 #include "../../../Include/RmlUi/Core/ElementDocument.h"
 #include "../../../Include/RmlUi/Core/ElementUtilities.h"
 #include "../../../Include/RmlUi/Core/Factory.h"
-#include "../../../Include/RmlUi/Core/GeometryUtilities.h"
 #include "../../../Include/RmlUi/Core/Math.h"
+#include "../../../Include/RmlUi/Core/MeshUtilities.h"
 #include "../../../Include/RmlUi/Core/PropertyIdSet.h"
 #include "../../../Include/RmlUi/Core/StyleSheet.h"
 #include "../../../Include/RmlUi/Core/URL.h"
+#include "../ElementStyle.h"
 #include <algorithm>
 
 namespace Rml {
+
+RMLUI_RTTI_Define(ElementProgress)
 
 ElementProgress::ElementProgress(const String& tag) :
 	Element(tag), direction(DefaultDirection), start_edge(DefaultStartEdge), fill(nullptr), rect_set(false)
@@ -80,8 +55,9 @@ void ElementProgress::SetValue(float in_value)
 
 bool ElementProgress::GetIntrinsicDimensions(Vector2f& dimensions, float& /*ratio*/)
 {
-	dimensions.x = 256;
-	dimensions.y = 16;
+	dimensions.x = 256 * ElementUtilities::GetDensityIndependentPixelRatio(this);
+	dimensions.y = GetLineHeight();
+
 	return true;
 }
 
@@ -92,7 +68,7 @@ void ElementProgress::OnRender()
 		GenerateGeometry();
 
 	// Render the geometry at the fill element's content region.
-	geometry.Render(fill->GetAbsoluteOffset());
+	geometry.Render(fill->GetAbsoluteOffset(), texture);
 }
 
 void ElementProgress::OnAttributeChange(const ElementAttributes& changed_attributes)
@@ -179,6 +155,8 @@ void ElementProgress::OnResize()
 
 void ElementProgress::GenerateGeometry()
 {
+	geometry_dirty = false;
+
 	// Warn the user when using the old approach of adding the 'fill-image' property to the 'fill' element.
 	if (fill->GetLocalProperty(PropertyId::FillImage))
 		Log::Message(Log::LT_WARNING,
@@ -218,8 +196,7 @@ void ElementProgress::GenerateGeometry()
 		fill->SetOffset(offset, this);
 	}
 
-	geometry.Release(true);
-	geometry_dirty = false;
+	Mesh mesh = geometry.Release(Geometry::ReleaseMode::ClearMesh);
 
 	// If we don't have a fill texture, then there is no need to generate manual geometry, and we are done here.
 	// Instead, users can style the fill element eg. by decorators.
@@ -227,8 +204,8 @@ void ElementProgress::GenerateGeometry()
 		return;
 
 	// Otherwise, the 'fill-image' property is set, let's generate its geometry.
-	auto& vertices = geometry.GetVertices();
-	auto& indices = geometry.GetIndices();
+	Vector<Vertex>& vertices = mesh.vertices;
+	Vector<int>& indices = mesh.indices;
 
 	Vector2f texcoords[2];
 	if (rect_set)
@@ -243,13 +220,8 @@ void ElementProgress::GenerateGeometry()
 		texcoords[1] = Vector2f(1, 1);
 	}
 
-	Colourb quad_colour;
-	{
-		const ComputedValues& computed = GetComputedValues();
-		const float opacity = computed.opacity();
-		quad_colour = computed.image_color();
-		quad_colour.alpha = (byte)(opacity * (float)quad_colour.alpha);
-	}
+	const ComputedValues& computed = GetComputedValues();
+	const ColourbPremultiplied quad_colour = computed.image_color().ToPremultiplied(computed.opacity());
 
 	switch (direction)
 	{
@@ -334,10 +306,10 @@ void ElementProgress::GenerateGeometry()
 
 	if (!is_circular)
 	{
-		vertices.resize(4);
-		indices.resize(6);
-		GeometryUtilities::GenerateQuad(&vertices[0], &indices[0], Vector2f(0), render_size, quad_colour, texcoords[0], texcoords[1]);
+		MeshUtilities::GenerateQuad(mesh, Vector2f(0), render_size, quad_colour, texcoords[0], texcoords[1]);
 	}
+
+	geometry = GetRenderManager()->MakeGeometry(std::move(mesh));
 }
 
 bool ElementProgress::LoadTexture()
@@ -347,8 +319,12 @@ bool ElementProgress::LoadTexture()
 
 	String name;
 
-	if (const Property* property = GetLocalProperty(PropertyId::FillImage))
+	if (const Property* property = GetStyle()->GetLocalPropertyWithResolvedVariables(PropertyId::FillImage))
 		name = property->Get<String>();
+
+	RenderManager* render_manager = GetRenderManager();
+	if (!render_manager)
+		return false;
 
 	ElementDocument* document = GetOwnerDocument();
 
@@ -363,7 +339,7 @@ bool ElementProgress::LoadTexture()
 			{
 				rect = sprite->rectangle;
 				rect_set = true;
-				texture = sprite->sprite_sheet->texture;
+				texture = sprite->sprite_sheet->texture_source.GetTexture(*render_manager);
 				texture_set = true;
 			}
 		}
@@ -373,7 +349,7 @@ bool ElementProgress::LoadTexture()
 		{
 			URL source_url;
 			source_url.SetURL(document->GetSourceURL());
-			texture.Set(name, source_url.GetPath());
+			texture = render_manager->LoadTexture(name, source_url.GetPath());
 			texture_set = true;
 		}
 	}
@@ -383,9 +359,6 @@ bool ElementProgress::LoadTexture()
 		texture = {};
 		rect = {};
 	}
-
-	// Set the texture onto our geometry object.
-	geometry.SetTexture(&texture);
 
 	return true;
 }

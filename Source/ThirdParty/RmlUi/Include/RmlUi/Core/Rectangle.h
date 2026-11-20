@@ -1,33 +1,4 @@
-/*
- * This source file is part of RmlUi, the HTML/CSS Interface Middleware
- *
- * For the latest information, see http://github.com/mikke89/RmlUi
- *
- * Copyright (c) 2008-2010 CodePoint Ltd, Shift Technology Ltd
- * Copyright (c) 2019-2023 The RmlUi Team, and contributors
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- * THE SOFTWARE.
- *
- */
-
-#ifndef RMLUI_CORE_RECTANGLE_H
-#define RMLUI_CORE_RECTANGLE_H
+#pragma once
 
 #include "Debug.h"
 #include "Vector2.h"
@@ -35,7 +6,7 @@
 namespace Rml {
 
 /**
-    Templated class for a generic rectangle.
+    Templated class for a generic axis-aligned rectangle.
  */
 template <typename Type>
 class Rectangle {
@@ -54,7 +25,9 @@ public:
 	Vector2Type Size() const { return p1 - p0; }
 
 	Vector2Type TopLeft() const { return p0; }
+	Vector2Type TopRight() const { return {p1.x, p0.y}; }
 	Vector2Type BottomRight() const { return p1; }
+	Vector2Type BottomLeft() const { return {p0.x, p1.y}; }
 
 	Vector2Type Center() const { return (p0 + p1) / Type(2); }
 
@@ -65,38 +38,27 @@ public:
 	Type Width() const { return p1.x - p0.x; }
 	Type Height() const { return p1.y - p0.y; }
 
-	void Extend(Type v) { Extend(Vector2Type(v)); }
-	void Extend(Vector2Type v)
-	{
-		p0 -= v;
-		p1 += v;
-	}
-	void ExtendTopLeft(Vector2Type v) { p0 -= v; }
-	void ExtendBottomRight(Vector2Type v) { p1 += v; }
+	Rectangle Extend(Type v) const { return Extend(Vector2Type(v)); }
+	Rectangle Extend(Vector2Type v) const { return Rectangle{p0 - v, p1 + v}; }
+	Rectangle Extend(Vector2Type top_left, Vector2Type bottom_right) const { return Rectangle{p0 - top_left, p1 + bottom_right}; }
 
-	void Join(Vector2Type p)
-	{
-		p0 = Math::Min(p0, p);
-		p1 = Math::Max(p1, p);
-	}
-	void Join(Rectangle other)
-	{
-		p0 = Math::Min(p0, other.p0);
-		p1 = Math::Max(p1, other.p1);
-	}
+	Rectangle Translate(Vector2Type v) const { return Rectangle{p0 + v, p1 + v}; }
 
-	void Intersect(Rectangle other)
+	Rectangle Join(Vector2Type p) const { return Rectangle{Math::Min(p0, p), Math::Max(p1, p)}; }
+	Rectangle Join(Rectangle other) const { return Rectangle{Math::Min(p0, other.p0), Math::Max(p1, other.p1)}; }
+
+	Rectangle Intersect(Rectangle other) const
 	{
 		RMLUI_ASSERT(Valid() && other.Valid());
-		p0 = Math::Max(p0, other.p0);
-		p1 = Math::Max(Math::Min(p1, other.p1), p0);
+		Rectangle result{Math::Max(p0, other.p0), Math::Min(p1, other.p1)};
+		result.p1 = Math::Max(result.p0, result.p1);
+		return result;
 	}
-	void IntersectIfValid(Rectangle other)
+	Rectangle IntersectIfValid(Rectangle other) const
 	{
-		if (!Valid())
-			*this = other;
-		else if (other.Valid())
-			Intersect(other);
+		if (!Valid() || !other.Valid())
+			return *this;
+		return Intersect(other);
 	}
 
 	bool Intersects(Rectangle other) const { return p0.x < other.p1.x && p1.x > other.p0.x && p0.y < other.p1.y && p1.y > other.p0.y; }
@@ -121,5 +83,3 @@ private:
 };
 
 } // namespace Rml
-
-#endif

@@ -1,33 +1,4 @@
-/*
- * This source file is part of RmlUi, the HTML/CSS Interface Middleware
- *
- * For the latest information, see http://github.com/mikke89/RmlUi
- *
- * Copyright (c) 2008-2010 CodePoint Ltd, Shift Technology Ltd
- * Copyright (c) 2019-2023 The RmlUi Team, and contributors
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- * THE SOFTWARE.
- *
- */
-
-#ifndef RMLUI_CORE_STRINGUTILITIES_H
-#define RMLUI_CORE_STRINGUTILITIES_H
+#pragma once
 
 #include "Header.h"
 #include "Types.h"
@@ -36,16 +7,15 @@ namespace Rml {
 
 /**
     Helper functions for string manipulation.
-    @author Lloyd Weehuizen
  */
 
 class StringView;
 
 /// Construct a string using sprintf-style syntax.
-RMLUICORE_API String CreateString(size_t max_size, const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(2, 3);
+RMLUICORE_API String CreateString(const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(1, 2);
 
 /// Format to a string using sprintf-style syntax.
-RMLUICORE_API int FormatString(String& string, size_t max_size, const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(3, 4);
+RMLUICORE_API int FormatString(String& string, const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(2, 3);
 
 namespace StringUtilities {
 	/// Expands character-delimited list of values in a single string to a whitespace-trimmed list
@@ -53,7 +23,9 @@ namespace StringUtilities {
 	/// @param[out] string_list Resulting list of values.
 	/// @param[in] string String to expand.
 	/// @param[in] delimiter Delimiter found between entries in the string list.
-	RMLUICORE_API void ExpandString(StringList& string_list, const String& string, const char delimiter = ',');
+	/// @param[in] ignore_repeated_delimiters If true, repeated values of the delimiter will not add additional entries to the list.
+	RMLUICORE_API void ExpandString(StringList& string_list, const String& string, const char delimiter = ',',
+		bool ignore_repeated_delimiters = false);
 	/// Expands character-delimited list of values with custom quote characters.
 	/// @param[out] string_list Resulting list of values.
 	/// @param[in] string String to expand.
@@ -80,9 +52,9 @@ namespace StringUtilities {
 	/// Decode RML characters, eg. '&lt;' to '<'
 	RMLUICORE_API String DecodeRml(const String& string);
 
-	// Replaces all occurences of 'search' in 'subject' with 'replace'.
+	// Replaces all occurrences of 'search' in 'subject' with 'replace'.
 	RMLUICORE_API String Replace(String subject, const String& search, const String& replace);
-	// Replaces all occurences of 'search' in 'subject' with 'replace'.
+	// Replaces all occurrences of 'search' in 'subject' with 'replace'.
 	RMLUICORE_API String Replace(String subject, char search, char replace);
 
 	/// Checks if a given value is a whitespace character.
@@ -103,12 +75,17 @@ namespace StringUtilities {
 
 	/// Returns true if the string starts with the given value.
 	RMLUICORE_API bool StartsWith(StringView string, StringView start);
+	/// Returns true if the string ends with the given value.
+	RMLUICORE_API bool EndsWith(StringView string, StringView end);
 
 	/// Case insensitive string comparison. Returns true if they compare equal.
 	RMLUICORE_API bool StringCompareCaseInsensitive(StringView lhs, StringView rhs);
 
 	// Decode the first code point in a zero-terminated UTF-8 string.
-	RMLUICORE_API Character ToCharacter(const char* p);
+	RMLUICORE_API Character ToCharacter(const char* p, const char* p_end);
+
+	/// Returns number of bytes in a UTF-8 character.
+	RMLUICORE_API size_t BytesUTF8(Character character);
 
 	// Encode a single code point as a UTF-8 string.
 	RMLUICORE_API String ToUTF8(Character character);
@@ -133,6 +110,12 @@ namespace StringUtilities {
 			--p;
 		return p;
 	}
+
+	/// Converts a character position in a UTF-8 string to a byte offset.
+	RMLUICORE_API int ConvertCharacterOffsetToByteOffset(StringView string, int character_offset);
+
+	/// Converts a byte offset of a UTF-8 string to a character position.
+	RMLUICORE_API int ConvertByteOffsetToCharacterOffset(StringView string, int byte_offset);
 } // namespace StringUtilities
 
 /*
@@ -163,6 +146,7 @@ public:
 	inline const char* begin() const { return p_begin; }
 	inline const char* end() const { return p_end; }
 
+	inline bool empty() const { return p_begin == p_end; }
 	inline size_t size() const { return size_t(p_end - p_begin); }
 
 	explicit inline operator String() const { return String(p_begin, p_end); }
@@ -183,6 +167,7 @@ private:
 class RMLUICORE_API StringIteratorU8 {
 public:
 	StringIteratorU8(const char* p_begin, const char* p, const char* p_end);
+	StringIteratorU8(StringView string);
 	StringIteratorU8(const String& string);
 	StringIteratorU8(const String& string, size_t offset);
 	StringIteratorU8(const String& string, size_t offset, size_t count);
@@ -193,7 +178,7 @@ public:
 	StringIteratorU8& operator--();
 
 	// Returns the codepoint at the current position. The iterator must be dereferencable.
-	inline Character operator*() const { return StringUtilities::ToCharacter(p); }
+	inline Character operator*() const { return StringUtilities::ToCharacter(p, view.end()); }
 
 	// Returns false when the iterator is located just outside the valid part of the string.
 	explicit inline operator bool() const { return (p != view.begin() - 1) && (p != view.end()); }
@@ -217,4 +202,3 @@ private:
 };
 
 } // namespace Rml
-#endif

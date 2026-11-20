@@ -1,31 +1,3 @@
-/*
- * This source file is part of RmlUi, the HTML/CSS Interface Middleware
- *
- * For the latest information, see http://github.com/mikke89/RmlUi
- *
- * Copyright (c) 2014 Markus Schöngart
- * Copyright (c) 2019-2023 The RmlUi Team, and contributors
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- * THE SOFTWARE.
- *
- */
-
 #include "TransformUtilities.h"
 #include "../../Include/RmlUi/Core/Element.h"
 #include "../../Include/RmlUi/Core/TransformPrimitive.h"
@@ -93,14 +65,6 @@ static inline float ResolveLength(NumericValue value, Element& e) noexcept
 	return e.ResolveLength(value);
 }
 
-static inline String ToString(NumericValue value) noexcept
-{
-	Property prop;
-	prop.value = Variant(value.number);
-	prop.unit = value.unit;
-	return prop.ToString();
-}
-
 struct SetIdentityVisitor {
 	template <size_t N>
 	void operator()(Transforms::ResolvedPrimitive<N>& p)
@@ -129,6 +93,7 @@ struct SetIdentityVisitor {
 	void operator()(Transforms::ScaleZ& p) { p.values[0] = 1; }
 	void operator()(Transforms::Scale2D& p) { p.values[0] = p.values[1] = 1; }
 	void operator()(Transforms::Scale3D& p) { p.values[0] = p.values[1] = p.values[2] = 1; }
+	void operator()(Transforms::Rotate3D& p) { p.values[3] = 0; } // Keep the existing rotation axis to allow interpolation with matching axes.
 	void operator()(Transforms::DecomposedMatrix4& p)
 	{
 		p.perspective = Vector4f(0, 0, 0, 1);
@@ -606,6 +571,11 @@ static String ToString(const Transforms::ResolvedPrimitive<N>& p, const String& 
 	}
 	result += ")";
 	return result;
+}
+
+static inline String ToString(NumericValue value) noexcept
+{
+	return ToString(value.number) + ToString(value.unit);
 }
 
 template <size_t N>

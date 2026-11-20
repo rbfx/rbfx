@@ -1,31 +1,3 @@
-/*
- * This source file is part of RmlUi, the HTML/CSS Interface Middleware
- *
- * For the latest information, see http://github.com/mikke89/RmlUi
- *
- * Copyright (c) 2008-2010 CodePoint Ltd, Shift Technology Ltd
- * Copyright (c) 2019-2023 The RmlUi Team, and contributors
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- * THE SOFTWARE.
- *
- */
-
 #include "../../Include/RmlUi/Core/PropertySpecification.h"
 #include "../../Include/RmlUi/Core/Debug.h"
 #include "../../Include/RmlUi/Core/Log.h"
@@ -39,6 +11,23 @@
 #include <stdint.h>
 
 namespace Rml {
+
+static void SetShorthandPropertiesToPendingSubstitution(PropertyDictionary& dictionary, const ShorthandDefinition* shorthand_definition)
+{
+	for (const ShorthandItem& shorthand_item : shorthand_definition->items)
+	{
+		if (shorthand_item.type == ShorthandItemType::Property)
+		{
+			Property property;
+			property.unit = Unit::SHORTHAND_PLACEHOLDER;
+			dictionary.SetProperty(shorthand_item.property_id, property);
+		}
+		else if (shorthand_item.type == ShorthandItemType::Shorthand)
+		{
+			SetShorthandPropertiesToPendingSubstitution(dictionary, shorthand_item.shorthand_definition);
+		}
+	}
+}
 
 PropertySpecification::PropertySpecification(size_t reserve_num_properties, size_t reserve_num_shorthands) :
 	// Increment reserve numbers by one because the 'invalid' property occupies the first element
@@ -138,11 +127,17 @@ ShorthandId PropertySpecification::RegisterShorthand(const String& shorthand_nam
 	{
 		ShorthandItem item;
 		bool optional = false;
+		bool repeats = false;
 		String name = raw_name;
 
 		if (!raw_name.empty() && raw_name.back() == '?')
 		{
 			optional = true;
+			name.pop_back();
+		}
+		if (!raw_name.empty() && raw_name.back() == '#')
+		{
+			repeats = true;
 			name.pop_back();
 		}
 
@@ -151,7 +146,7 @@ ShorthandId PropertySpecification::RegisterShorthand(const String& shorthand_nam
 		{
 			// We have a valid property
 			if (const PropertyDefinition* property = GetProperty(property_id))
-				item = ShorthandItem(property_id, property, optional);
+				item = ShorthandItem(property_id, property, optional, repeats);
 		}
 		else
 		{
@@ -162,7 +157,7 @@ ShorthandId PropertySpecification::RegisterShorthand(const String& shorthand_nam
 			if (shorthand_id != ShorthandId::Invalid && (type == ShorthandType::RecursiveRepeat || type == ShorthandType::RecursiveCommaSeparated))
 			{
 				if (const ShorthandDefinition* shorthand = GetShorthand(shorthand_id))
-					item = ShorthandItem(shorthand_id, shorthand, optional);
+					item = ShorthandItem(shorthand_id, shorthand, optional, repeats);
 			}
 		}
 
@@ -176,6 +171,10 @@ ShorthandId PropertySpecification::RegisterShorthand(const String& shorthand_nam
 
 	property_shorthand->id = id;
 	property_shorthand->type = type;
+	property_shorthand->inherited = std::any_of(property_shorthand->items.begin(), property_shorthand->items.end(), [](const ShorthandItem& item) {
+		return (item.type == ShorthandItemType::Property && item.property_definition->IsInherited()) ||
+			(item.type == ShorthandItemType::Shorthand && item.shorthand_definition->inherited);
+	});
 
 	const size_t index = (size_t)id;
 
@@ -187,7 +186,7 @@ ShorthandId PropertySpecification::RegisterShorthand(const String& shorthand_nam
 
 	if (index < shorthands.size())
 	{
-		// We don't want to owerwrite an existing entry.
+		// We don't want to overwrite an existing entry.
 		if (shorthands[index])
 		{
 			Log::Message(Log::LT_ERROR, "The shorthand '%s' already exists, ignoring.", shorthand_name.c_str());
@@ -231,6 +230,23 @@ bool PropertySpecification::ParsePropertyDeclaration(PropertyDictionary& diction
 	if (shorthand_id != ShorthandId::Invalid)
 		return ParseShorthandDeclaration(dictionary, shorthand_id, property_value);
 
+	if (StringUtilities::StartsWith(property_name, "--"))
+	{
+		Unit unit = {};
+		StringList property_values;
+		// Allow empty strings for custom properties, otherwise one has to specify an extra pair of quotes for an empty string with the API.
+		ParsePropertyResult parse_result =
+			(property_value.empty() ? ParsePropertyResult::Success : ParsePropertyValues(property_values, property_value, SplitOption::None));
+		switch (parse_result)
+		{
+		case ParsePropertyResult::Success: unit = Unit::STRING; break;
+		case ParsePropertyResult::ContainsVariable: unit = Unit::VAR_EXPRESSION; break;
+		case ParsePropertyResult::Error: return false;
+		}
+		dictionary.SetCustomProperty(property_name, Property{property_value, unit});
+		return true;
+	}
+
 	return false;
 }
 
@@ -242,8 +258,20 @@ bool PropertySpecification::ParsePropertyDeclaration(PropertyDictionary& diction
 		return false;
 
 	StringList property_values;
-	if (!ParsePropertyValues(property_values, property_value, false) || property_values.size() == 0)
+	switch (ParsePropertyValues(property_values, property_value, SplitOption::None))
+	{
+	case ParsePropertyResult::Success: break;
+	case ParsePropertyResult::ContainsVariable:
+	{
+		dictionary.SetProperty(property_id, Property{property_value, Unit::VAR_EXPRESSION});
+		return true;
+	}
+	case ParsePropertyResult::Error:
+	{
 		return false;
+	}
+	}
+	RMLUI_ASSERT(!property_values.empty());
 
 	Property new_property;
 	if (!property_definition->ParseValue(new_property, property_values[0]))
@@ -255,20 +283,35 @@ bool PropertySpecification::ParsePropertyDeclaration(PropertyDictionary& diction
 
 bool PropertySpecification::ParseShorthandDeclaration(PropertyDictionary& dictionary, ShorthandId shorthand_id, const String& property_value) const
 {
-	StringList property_values;
-	if (!ParsePropertyValues(property_values, property_value, true) || property_values.size() == 0)
-		return false;
-
-	// Parse as a shorthand.
 	const ShorthandDefinition* shorthand_definition = GetShorthand(shorthand_id);
 	if (!shorthand_definition)
 		return false;
 
+	const SplitOption split_option =
+		(shorthand_definition->type == ShorthandType::RecursiveCommaSeparated ? SplitOption::Comma : SplitOption::Whitespace);
+
+	StringList property_values;
+	switch (ParsePropertyValues(property_values, property_value, split_option))
+	{
+	case ParsePropertyResult::Success: break;
+	case ParsePropertyResult::ContainsVariable:
+	{
+		dictionary.SetVarShorthand(shorthand_id, Property{property_value, Unit::VAR_EXPRESSION});
+		SetShorthandPropertiesToPendingSubstitution(dictionary, shorthand_definition);
+		return true;
+	}
+	case ParsePropertyResult::Error:
+	{
+		return false;
+	}
+	}
+	RMLUI_ASSERT(!property_values.empty());
+
 	// Handle the special behavior of the flex shorthand first, otherwise it acts like 'FallThrough'.
-	if (shorthand_definition->type == ShorthandType::Flex)
+	if (shorthand_definition->type == ShorthandType::Flex && !property_values.empty())
 	{
 		RMLUI_ASSERT(shorthand_definition->items.size() == 3);
-		if (!property_values.empty() && property_values[0] == "none")
+		if (property_values[0] == "none")
 		{
 			property_values = {"0", "0", "auto"};
 		}
@@ -290,8 +333,7 @@ bool PropertySpecification::ParseShorthandDeclaration(PropertyDictionary& dictio
 		}
 	}
 
-	// If this definition is a 'box'-style shorthand (x-top, x-right, x-bottom, x-left, etc) and there are fewer
-	// than four values
+	// If this definition is a 'box'-style shorthand (x-top x-right x-bottom x-left) that needs replication.
 	if (shorthand_definition->type == ShorthandType::Box && property_values.size() < 4)
 	{
 		// This array tells which property index each side is parsed from
@@ -346,41 +388,56 @@ bool PropertySpecification::ParseShorthandDeclaration(PropertyDictionary& dictio
 	}
 	else if (shorthand_definition->type == ShorthandType::RecursiveCommaSeparated)
 	{
-		StringList subvalues;
-		StringUtilities::ExpandString(subvalues, property_value);
-
 		size_t num_optional = 0;
 		for (auto& item : shorthand_definition->items)
 			if (item.optional)
 				num_optional += 1;
 
-		if (subvalues.size() + num_optional < shorthand_definition->items.size())
+		if (property_values.size() + num_optional < shorthand_definition->items.size())
 		{
 			// Not enough subvalues declared.
 			return false;
 		}
 
 		size_t subvalue_i = 0;
-		for (size_t i = 0; i < shorthand_definition->items.size() && subvalue_i < subvalues.size(); i++)
+		String temp_subvalue;
+		for (size_t i = 0; i < shorthand_definition->items.size() && subvalue_i < property_values.size(); i++)
 		{
 			bool result = false;
 
+			const String* subvalue = &property_values[subvalue_i];
+
 			const ShorthandItem& item = shorthand_definition->items[i];
+			if (item.repeats)
+			{
+				property_values.erase(property_values.begin(), property_values.begin() + subvalue_i);
+				temp_subvalue.clear();
+				StringUtilities::JoinString(temp_subvalue, property_values);
+				subvalue = &temp_subvalue;
+			}
+
 			if (item.type == ShorthandItemType::Property)
-				result = ParsePropertyDeclaration(dictionary, item.property_id, subvalues[subvalue_i]);
+				result = ParsePropertyDeclaration(dictionary, item.property_id, *subvalue);
 			else if (item.type == ShorthandItemType::Shorthand)
-				result = ParseShorthandDeclaration(dictionary, item.shorthand_id, subvalues[subvalue_i]);
+				result = ParseShorthandDeclaration(dictionary, item.shorthand_id, *subvalue);
 
 			if (result)
 				subvalue_i += 1;
-			else if (!item.optional)
+			else if (item.repeats || !item.optional)
 				return false;
+
+			if (item.repeats)
+				break;
 		}
 	}
 	else
 	{
 		RMLUI_ASSERT(shorthand_definition->type == ShorthandType::Box || shorthand_definition->type == ShorthandType::FallThrough ||
 			shorthand_definition->type == ShorthandType::Replicate || shorthand_definition->type == ShorthandType::Flex);
+
+		// Abort over-specified shorthand values.
+		if (property_values.size() > shorthand_definition->items.size())
+			return false;
 
 		size_t value_index = 0;
 		size_t property_index = 0;
@@ -407,6 +464,11 @@ bool PropertySpecification::ParseShorthandDeclaration(PropertyDictionary& dictio
 			if (shorthand_definition->type != ShorthandType::Replicate || value_index < property_values.size() - 1)
 				value_index++;
 		}
+
+		// Abort if we still have values left to parse but no more properties to pass them to.
+		if (shorthand_definition->type != ShorthandType::Replicate && value_index < property_values.size() &&
+			property_index >= shorthand_definition->items.size())
+			return false;
 	}
 
 	return true;
@@ -448,24 +510,53 @@ String PropertySpecification::PropertiesToString(const PropertyDictionary& dicti
 	return result;
 }
 
-bool PropertySpecification::ParsePropertyValues(StringList& values_list, const String& values, bool split_values) const
+PropertySpecification::ParsePropertyResult PropertySpecification::ParsePropertyValues(StringList& values_list, const String& values,
+	const SplitOption split_option) const
 {
+	RMLUI_ASSERT(values_list.empty());
+
+	const bool split_values = (split_option != SplitOption::None);
+	const bool split_by_comma = (split_option == SplitOption::Comma);
+	const bool split_by_whitespace = (split_option == SplitOption::Whitespace);
+
 	String value;
 
-	enum ParseState { VALUE, VALUE_PARENTHESIS, VALUE_QUOTE };
+	auto SubmitExactValue = [&]() {
+		values_list.push_back(std::move(value));
+		value.clear();
+	};
+
+	auto SubmitValue = [&]() {
+		value = StringUtilities::StripWhitespace(value);
+		if (!value.empty())
+			SubmitExactValue();
+	};
+
+	auto IsAllWhitespace = [](const String& string) { return std::all_of(string.begin(), string.end(), StringUtilities::IsWhitespace); };
+	auto IsIdentifierChar = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; };
+	auto EndsWithVariable = [&](const String& string) {
+		return StringUtilities::EndsWith(string, "var") && (string.size() == 3 || !IsIdentifierChar(string[string.size() - 4]));
+	};
+
+	auto Error = [&]() {
+		values_list.clear();
+		return ParsePropertyResult::Error;
+	};
+	auto ContainsVariable = [&]() {
+		values_list.clear();
+		return ParsePropertyResult::ContainsVariable;
+	};
+
+	enum ParseState { VALUE, VALUE_PARENTHESIS, VALUE_QUOTE, VALUE_QUOTE_ESCAPE_NEXT };
 	ParseState state = VALUE;
 	int open_parentheses = 0;
-
+	char open_quote_character = 0;
 	size_t character_index = 0;
-	bool escape_next = false;
 
 	while (character_index < values.size())
 	{
 		const char character = values[character_index];
 		character_index++;
-
-		const bool escape_character = escape_next;
-		escape_next = false;
 
 		switch (state)
 		{
@@ -473,47 +564,33 @@ bool PropertySpecification::ParsePropertyValues(StringList& values_list, const S
 		{
 			if (character == ';')
 			{
-				value = StringUtilities::StripWhitespace(value);
 				if (value.size() > 0)
 				{
 					values_list.push_back(value);
 					value.clear();
 				}
 			}
-			else if (StringUtilities::IsWhitespace(character))
+			else if ((split_by_comma && character == ',') || (split_by_whitespace && StringUtilities::IsWhitespace(character)))
 			{
-				if (split_values)
-				{
-					value = StringUtilities::StripWhitespace(value);
-					if (value.size() > 0)
-					{
-						values_list.push_back(value);
-						value.clear();
-					}
-				}
-				else
-					value += character;
+				SubmitValue();
 			}
-			else if (character == '"')
+			else if (character == '"' || character == '\'')
 			{
-				if (split_values)
-				{
-					value = StringUtilities::StripWhitespace(value);
-					if (value.size() > 0)
-					{
-						values_list.push_back(value);
-						value.clear();
-					}
-					state = VALUE_QUOTE;
-				}
+				state = VALUE_QUOTE;
+				open_quote_character = character;
+				if (split_by_whitespace)
+					SubmitValue();
+				else if (split_by_comma)
+					value += character;
+				else if (IsAllWhitespace(value))
+					value.clear();
 				else
-				{
-					value += ' ';
-					state = VALUE_QUOTE;
-				}
+					return Error();
 			}
 			else if (character == '(')
 			{
+				if (EndsWithVariable(value))
+					return ContainsVariable();
 				open_parentheses = 1;
 				value += character;
 				state = VALUE_PARENTHESIS;
@@ -524,99 +601,84 @@ bool PropertySpecification::ParsePropertyValues(StringList& values_list, const S
 			}
 		}
 		break;
-
 		case VALUE_PARENTHESIS:
 		{
-			if (escape_character)
+			if (character == '(')
 			{
-				if (character == ')' || character == '(' || character == '\\')
+				if (EndsWithVariable(value))
+					return ContainsVariable();
+				open_parentheses++;
+			}
+			else if (character == ')')
+			{
+				open_parentheses--;
+				if (open_parentheses == 0)
+					state = VALUE;
+			}
+			else if (character == '"' || character == '\'')
+			{
+				state = VALUE_QUOTE;
+				open_quote_character = character;
+			}
+
+			value += character;
+		}
+		break;
+		case VALUE_QUOTE:
+		{
+			if (character == open_quote_character)
+			{
+				if (open_parentheses == 0)
 				{
-					value += character;
+					state = VALUE;
+					if (split_by_comma)
+						value += character;
+					else
+						SubmitExactValue();
 				}
 				else
 				{
-					value += '\\';
+					state = VALUE_PARENTHESIS;
 					value += character;
 				}
 			}
+			else if (character == '\\')
+			{
+				state = VALUE_QUOTE_ESCAPE_NEXT;
+			}
 			else
 			{
-				if (character == '(')
-				{
-					open_parentheses++;
-					value += character;
-				}
-				else if (character == ')')
-				{
-					open_parentheses--;
-					value += character;
-					if (open_parentheses == 0)
-						state = VALUE;
-				}
-				else if (character == '\\')
-				{
-					escape_next = true;
-				}
-				else
-				{
-					value += character;
-				}
+				value += character;
 			}
 		}
 		break;
-
-		case VALUE_QUOTE:
+		case VALUE_QUOTE_ESCAPE_NEXT:
 		{
-			if (escape_character)
+			if (character == '"' || character == '\'' || character == '\\')
 			{
-				if (character == '"' || character == '\\')
-				{
-					value += character;
-				}
-				else
-				{
-					value += '\\';
-					value += character;
-				}
+				value += character;
 			}
 			else
 			{
-				if (character == '"')
-				{
-					if (split_values)
-					{
-						value = StringUtilities::StripWhitespace(value);
-						if (value.size() > 0)
-						{
-							values_list.push_back(value);
-							value.clear();
-						}
-					}
-					else
-						value += ' ';
-					state = VALUE;
-				}
-				else if (character == '\\')
-				{
-					escape_next = true;
-				}
-				else
-				{
-					value += character;
-				}
+				value += '\\';
+				value += character;
 			}
+			state = VALUE_QUOTE;
 		}
+		break;
 		}
 	}
 
 	if (state == VALUE)
-	{
-		value = StringUtilities::StripWhitespace(value);
-		if (value.size() > 0)
-			values_list.push_back(value);
-	}
+		SubmitValue();
 
-	return true;
+	if (!split_values && values_list.size() > 1)
+		return Error();
+
+	if (values_list.empty())
+		return ParsePropertyResult::Error;
+
+	return ParsePropertyResult::Success;
 }
 
 } // namespace Rml

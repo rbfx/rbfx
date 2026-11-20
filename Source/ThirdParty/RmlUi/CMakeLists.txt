@@ -20,17 +20,15 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 #
-project(RmlUi LANGUAGES C CXX VERSION 3.3)
+project(RmlUi LANGUAGES C CXX VERSION 6.3)
 
 set(RMLUI_VERSION_SHORT ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR})
 
-
-file(GLOB_RECURSE SOURCE_FILES Include/*.h Source/*.cpp)
-
-file (GLOB_RECURSE SOURCE_FILES *.h *.cpp)
+file (GLOB_RECURSE SOURCE_FILES *.h *.hpp *.cpp)
 add_library(RmlUi STATIC ${SOURCE_FILES})
 target_compile_definitions(RmlUi
     PRIVATE RMLUI_VERSION="${RMLUI_VERSION_SHORT}"
+            RMLUI_FONT_ENGINE_FREETYPE
     PUBLIC  RMLUI_NO_THIRDPARTY_CONTAINERS=1
             RMLUI_CUSTOM_CONFIGURATION_FILE="RmlUi/Config/RbfxConfig.h"
 )
@@ -48,13 +46,13 @@ target_include_directories(RmlUi SYSTEM
     PRIVATE ../..
 )
 
-foreach (ext *.h *.inl)
+foreach (ext *.h *.hpp *.inl)
     install (DIRECTORY Include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/ FILES_MATCHING PATTERN ${ext})
     install (DIRECTORY Config/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/RmlUi/Config/ FILES_MATCHING PATTERN ${ext})
 endforeach ()
 
 if (BUILD_SHARED_LIBS)
-    target_compile_definitions(RmlUi PRIVATE -DRmlCore_EXPORTS=1 -DRmlDebugger_EXPORTS=1 -DEASTL_EXPORTS -DEASTDC_EXPORTS)
+    target_compile_definitions(RmlUi PRIVATE -DRMLUI_CORE_EXPORTS=1 -DRMLUI_DEBUGGER_EXPORTS=1 -DEASTL_EXPORTS -DEASTDC_EXPORTS)
 else ()
     target_compile_definitions(RmlUi PUBLIC -DRMLUI_STATIC_LIB=1)
 endif ()

@@ -34,6 +34,7 @@
 #include <EASTL/array.h>
 #include <EASTL/functional.h>
 #include <EASTL/list.h>
+#include <EASTL/map.h>
 #include <EASTL/queue.h>
 #include <EASTL/set.h>
 #include <EASTL/shared_ptr.h>
@@ -46,6 +47,8 @@
 #include <EASTL/vector.h>
 
 #include <cmath>
+#include <functional>
+#include <type_traits>
 
 namespace Rml
 {
@@ -53,6 +56,13 @@ namespace Rml
 // Default matrix type to be used. This alias may be set to ColumnMajorMatrix4f or RowMajorMatrix4f. This alias can not
 // be set here because matrix types are defined after this include in Core/Types.h.
 #define RMLUI_MATRIX4_TYPE RowMajorMatrix4f
+
+// EASTL breaks with 'final' on Rml::Releaser.
+#define RMLUI_RELEASER_FINAL
+
+// Upstream specializes std::hash for some types. Use it when it exists, else use eastl::hash.
+template <typename T>
+using Hash = std::conditional_t<std::is_default_constructible_v<std::hash<T>>, std::hash<T>, eastl::hash<T>>;
 
 // Containers
 template<typename T>
@@ -68,11 +78,17 @@ using Queue = eastl::queue<T>;
 template<typename T1, typename T2>
 using Pair = std::pair<T1, T2>;
 template <typename Key, typename Value>
+using StableMap = eastl::map<Key, Value>;
+template <typename Key, typename Value>
+using StableUnorderedMap = eastl::unordered_map<Key, Value, Hash<Key>>;
+template <typename Key, typename Value>
 using UnorderedMap = eastl::unordered_map< Key, Value >;
 template <typename Key, typename Value>
 using UnorderedMultimap = eastl::unordered_multimap< Key, Value >;
 template <typename Key, typename Value>
 using SmallUnorderedMap = UnorderedMap< Key, Value >;
+template <typename Key, typename Value>
+using SmallOrderedMap = StableMap<Key, Value>;
 template <typename T>
 using UnorderedSet = eastl::unordered_set< T >;
 template <typename T>
@@ -83,8 +99,6 @@ template<typename Iterator>
 inline eastl::move_iterator<Iterator> MakeMoveIterator(Iterator it) { return eastl::make_move_iterator(it); }
 
 // Utilities
-template <typename T>
-using Hash = eastl::hash<T>;
 template<typename T>
 using Function = eastl::function<T>;
 
