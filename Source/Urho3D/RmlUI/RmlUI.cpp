@@ -84,9 +84,10 @@ class RmlContextInstancer : public Rml::ContextInstancer
 {
 public:
     /// Create instance of RmlContext.
-    Rml::ContextPtr InstanceContext(const Rml::String& name) override
+    Rml::ContextPtr InstanceContext(const Rml::String& name, Rml::RenderManager* renderManager,
+        Rml::TextInputHandler* textInputHandler) override
     {
-        return Rml::ContextPtr(new Detail::RmlContext(name));
+        return Rml::ContextPtr(new Detail::RmlContext(name, renderManager, textInputHandler));
     }
     /// Free instance of RmlContext.
     void ReleaseContext(Rml::Context* context) override { delete static_cast<Detail::RmlContext*>(context); }

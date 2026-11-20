@@ -214,7 +214,10 @@ class RmlContext : public Rml::Context
 {
 public:
     /// Construct.
-    explicit RmlContext(const ea::string& name) : Rml::Context(name) { }
+    RmlContext(const ea::string& name, Rml::RenderManager* renderManager, Rml::TextInputHandler* textInputHandler)
+        : Rml::Context(name, renderManager, textInputHandler)
+    {
+    }
     /// Set owner subsystem pointer.
     void SetOwnerSubsystem(RmlUI* ui) { ownerSubsystem_ = ui; }
     /// Get owner subsystem pointer.

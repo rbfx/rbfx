@@ -47,6 +47,15 @@ struct CachedRmlTexture
 {
     SharedPtr<Image> image_;
     SharedPtr<Texture2D> texture_;
+    /// Generated textures have premultiplied alpha. Loaded textures do not.
+    bool premultiplied_{};
+};
+
+/// RmlUI keeps the vertex and index data valid until ReleaseGeometry.
+struct CompiledRmlGeometry
+{
+    Rml::Span<const Rml::Vertex> vertices_;
+    Rml::Span<const int> indices_;
 };
 
 /// Wrap CachedRmlTexture pointer to RmlUI handle.
@@ -178,11 +187,32 @@ Material* RmlRenderer::GetBatchMaterial(Texture2D* texture)
         return diffMapMaterial_;
 }
 
-void RmlRenderer::RenderGeometry(Rml::Vertex* vertices, int num_vertices, int* indices, int num_indices,
-    Rml::TextureHandle textureHandle, const Rml::Vector2f& translation)
+Rml::CompiledGeometryHandle RmlRenderer::CompileGeometry(
+    Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices)
+{
+    return reinterpret_cast<Rml::CompiledGeometryHandle>(new CompiledRmlGeometry{vertices, indices});
+}
+
+void RmlRenderer::ReleaseGeometry(Rml::CompiledGeometryHandle geometry)
+{
+    delete reinterpret_cast<CompiledRmlGeometry*>(geometry);
+}
+
+void RmlRenderer::RenderGeometry(
+    Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation, Rml::TextureHandle textureHandle)
 {
     auto renderDevice = GetSubsystem<RenderDevice>();
     RenderContext* renderContext = renderDevice->GetRenderContext();
+
+    const auto* compiledGeometry = reinterpret_cast<const CompiledRmlGeometry*>(geometry);
+    const Rml::Vertex* vertices = compiledGeometry->vertices_.data();
+    const int* indices = compiledGeometry->indices_.data();
+    const unsigned num_vertices = compiledGeometry->vertices_.size();
+    const unsigned num_indices = compiledGeometry->indices_.size();
+
+    CachedRmlTexture* cachedTexture = UnwrapTextureHandle(textureHandle);
+    // Vertex colors are premultiplied. Loaded textures are not, so draw them with straight alpha.
+    const bool straightAlpha = cachedTexture && !cachedTexture->premultiplied_;
 
     const auto [firstVertex, vertexData] = vertexBuffer_->AddVertices(num_vertices);
     const auto [firstIndex, indexData] = indexBuffer_->AddIndices(num_indices);
@@ -193,7 +223,9 @@ void RmlRenderer::RenderGeometry(Rml::Vertex* vertices, int num_vertices, int* i
         destVertices[i].position_.x_ = vertices[i].position.x + translation.x;
         destVertices[i].position_.y_ = vertices[i].position.y + translation.y;
         destVertices[i].position_.z_ = 0.0f;
-        const Rml::Colourb& color = vertices[i].colour;
+        const Rml::Colourb color = straightAlpha ? vertices[i].colour.ToNonPremultiplied()
+                                                 : Rml::Colourb{vertices[i].colour.red, vertices[i].colour.green,
+                                                       vertices[i].colour.blue, vertices[i].colour.alpha};
         destVertices[i].color_ = (color.alpha << 24u) | (color.blue << 16u) | (color.green << 8u) | color.red;
         destVertices[i].texCoord_.x_ = vertices[i].tex_coord.x;
         destVertices[i].texCoord_.y_ = vertices[i].tex_coord.y;
@@ -204,7 +236,6 @@ void RmlRenderer::RenderGeometry(Rml::Vertex* vertices, int num_vertices, int* i
         destIndices[i] = indices[i] + firstVertex;
 
     // Restore texture data if lost
-    CachedRmlTexture* cachedTexture = UnwrapTextureHandle(textureHandle);
     Texture2D* texture = cachedTexture ? cachedTexture->texture_ : nullptr;
     if (texture && texture->IsDataLost())
     {
@@ -219,7 +250,7 @@ void RmlRenderer::RenderGeometry(Rml::Vertex* vertices, int num_vertices, int* i
     batchStateCreateContext_.defaultSampler_ = texture ? &texture->GetSamplerStateDesc() : nullptr;
 
     const UIBatchStateKey batchStateKey{isRenderSurfaceSRGB_, renderContext->GetCurrentRenderTargetsDesc(), material,
-        pass, BLEND_ALPHA, samplerStateHash};
+        pass, straightAlpha ? BLEND_ALPHA : BLEND_PREMULALPHA, samplerStateHash};
     PipelineState* pipelineState = batchStateCache_->GetOrCreatePipelineState(batchStateKey, batchStateCreateContext_);
 
     IntRect scissor;
@@ -266,12 +297,12 @@ void RmlRenderer::EnableScissorRegion(bool enable)
     scissorEnabled_ = enable;
 }
 
-void RmlRenderer::SetScissorRegion(int x, int y, int width, int height)
+void RmlRenderer::SetScissorRegion(Rml::Rectanglei region)
 {
-    scissor_.left_ = x;
-    scissor_.top_ = y;
-    scissor_.bottom_ = y + height;
-    scissor_.right_ = x + width;
+    scissor_.left_ = region.Left();
+    scissor_.top_ = region.Top();
+    scissor_.bottom_ = region.Bottom();
+    scissor_.right_ = region.Right();
 
     if (flipRect_)
     {
@@ -284,7 +315,7 @@ void RmlRenderer::SetScissorRegion(int x, int y, int width, int height)
     // TODO: Support transformed scissors by doing scissor test on CPU
 }
 
-bool RmlRenderer::LoadTexture(Rml::TextureHandle& textureOut, Rml::Vector2i& sizeOut, const Rml::String& source)
+Rml::TextureHandle RmlRenderer::LoadTexture(Rml::Vector2i& sizeOut, const Rml::String& source)
 {
     ResourceCache* cache = context_->GetSubsystem<ResourceCache>();
     Texture2D* texture = cache->GetResource<Texture2D>(source.c_str());
@@ -295,22 +326,20 @@ bool RmlRenderer::LoadTexture(Rml::TextureHandle& textureOut, Rml::Vector2i& siz
         texture->AddRef();
     }
     auto cachedTexture = new CachedRmlTexture{ nullptr, SharedPtr(texture) };
-    textureOut = WrapTextureHandle(cachedTexture);
-    return true;
+    return WrapTextureHandle(cachedTexture);
 }
 
-bool RmlRenderer::GenerateTexture(Rml::TextureHandle& handleOut, const Rml::byte* source, const Rml::Vector2i& size)
+Rml::TextureHandle RmlRenderer::GenerateTexture(Rml::Span<const Rml::byte> source, Rml::Vector2i size)
 {
     auto image = MakeShared<Image>(context_);
     image->SetSize(size.x, size.y, 4);
-    image->SetData(source);
+    image->SetData(source.data());
 
     auto texture = MakeShared<Texture2D>(context_);
     texture->SetData(image);
 
-    auto cachedTexture = new CachedRmlTexture{ image, texture };
-    handleOut = WrapTextureHandle(cachedTexture);
-    return true;
+    auto cachedTexture = new CachedRmlTexture{ image, texture, true };
+    return WrapTextureHandle(cachedTexture);
 }
 
 void RmlRenderer::ReleaseTexture(Rml::TextureHandle textureHandle)
