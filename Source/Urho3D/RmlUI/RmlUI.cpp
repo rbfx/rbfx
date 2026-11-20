@@ -26,6 +26,7 @@
 #include "Urho3D/SystemUI/SystemUI.h"
 #endif
 #include "Urho3D/RmlUI/RmlUI.h"
+#include "Urho3D/RmlUI/RmlScriptHost.h"
 #include "Urho3D/RmlUI/RmlRenderer.h"
 #include "Urho3D/RmlUI/RmlSystem.h"
 #include "Urho3D/RmlUI/RmlFile.h"
@@ -95,14 +96,54 @@ protected:
     void Release() override {}
 };
 
+/// Document that forwards script tags to the script host.
+class RmlDocument : public Rml::ElementDocument
+{
+public:
+    explicit RmlDocument(const Rml::String& tag)
+        : Rml::ElementDocument(tag)
+    {
+    }
+
+    void LoadInlineScript(const Rml::String& content, const Rml::String& sourcePath, int sourceLine) override
+    {
+        NotifyHost(sourcePath, true);
+    }
+
+    void LoadExternalScript(const Rml::String& sourcePath) override { NotifyHost(sourcePath, false); }
+
+private:
+    void NotifyHost(const Rml::String& sourcePath, bool isInline)
+    {
+        RmlScriptHost* host = RmlUI::GetScriptHost();
+        if (!host)
+            return;
+        auto* rmlContext = static_cast<RmlContext*>(GetContext());
+        RmlUI* ui = rmlContext ? rmlContext->GetOwnerSubsystem() : nullptr;
+        host->OnDocumentScript(this, ui ? ui->loadingOwner_ : nullptr, sourcePath, isInline);
+    }
+};
+
 class RmlPlugin : public Rml::Plugin
 {
 public:
     /// Subscribe to events.
     int GetEventClasses() override { return EVT_DOCUMENT; }
+    /// Notify the script host that the document is parsed.
+    void OnDocumentLoad(Rml::ElementDocument* document) override
+    {
+        RmlScriptHost* host = RmlUI::GetScriptHost();
+        if (!host)
+            return;
+        auto* rmlContext = static_cast<RmlContext*>(document->GetContext());
+        RmlUI* ui = rmlContext ? rmlContext->GetOwnerSubsystem() : nullptr;
+        host->OnDocumentLoaded(document, ui ? ui->loadingOwner_ : nullptr);
+    }
     /// Handle documents being closed from within RmlUi middleware.
     void OnDocumentUnload(Rml::ElementDocument* document) override
     {
+        if (RmlScriptHost* host = RmlUI::GetScriptHost())
+            host->OnDocumentUnload(document);
         RmlContext* rmlContext = static_cast<RmlContext*>(document->GetContext());
         if (RmlUI* ui = rmlContext->GetOwnerSubsystem())
             ui->OnDocumentUnload(document);
@@ -262,6 +303,7 @@ static Detail::RmlEventListenerInstancer RmlEventListenerInstancerInstance;
 
 /// A standalone object which creates Context instances for RmlUi.
 static Detail::RmlContextInstancer RmlContextInstancerInstance;
+static Rml::ElementInstancerGeneric<Detail::RmlDocument> RmlDocumentInstancerInstance;
 
 /// A standalone object which acts as a bridge between our classes and RmlUi middleware.
 static Detail::RmlPlugin RmlPluginInstance;
@@ -406,6 +448,7 @@ RmlUI::RmlUI(Context* context, const char* name)
         Rml::Initialise();
         Rml::Factory::RegisterEventListenerInstancer(&RmlEventListenerInstancerInstance);
         Rml::Factory::RegisterContextInstancer(&RmlContextInstancerInstance);
+        Rml::Factory::RegisterElementInstancer("body", &RmlDocumentInstancerInstance);
         Rml::RegisterPlugin(&RmlPluginInstance);
     }
     rmlContext_ = static_cast<Detail::RmlContext*>(Rml::CreateContext(name_.c_str(), ToRmlUi(GetDesiredCanvasSize())));
@@ -462,7 +505,19 @@ RmlUI::~RmlUI()
     }
 }
 
-Rml::ElementDocument* RmlUI::LoadDocument(const ea::string& path, void* dataModelId)
+static RmlScriptHost* scriptHost = nullptr;
+
+void RmlUI::SetScriptHost(RmlScriptHost* host)
+{
+    scriptHost = host;
+}
+
+RmlScriptHost* RmlUI::GetScriptHost()
+{
+    return scriptHost;
+}
+
+Rml::ElementDocument* RmlUI::LoadDocument(const ea::string& path, void* dataModelId, RmlUIComponent* owner)
 {
     // Load .rml file contents and update placeholders.
     auto* cache = GetSubsystem<ResourceCache>();
@@ -479,7 +534,11 @@ Rml::ElementDocument* RmlUI::LoadDocument(const ea::string& path, void* dataMode
     fileInterface->AddResourceLoaded(path);
 
     // Load document from memory.
-    return rmlContext_->LoadDocumentFromMemory(fileContents, path);
+    RmlUIComponent* const oldOwner = loadingOwner_;
+    loadingOwner_ = owner;
+    Rml::ElementDocument* document = rmlContext_->LoadDocumentFromMemory(fileContents, path);
+    loadingOwner_ = oldOwner;
+    return document;
 }
 
 void RmlUI::SetDebuggerVisible(bool visible)
@@ -951,7 +1010,7 @@ Rml::ElementDocument* RmlUI::ReloadDocument(Rml::ElementDocument* document)
         placeholderContext = value->Get<void*>();
 
     // Try to reload document
-    Rml::ElementDocument* newDocument = LoadDocument(document->GetSourceURL(), placeholderContext);
+    Rml::ElementDocument* newDocument = LoadDocument(document->GetSourceURL(), placeholderContext, RmlUIComponent::FromDocument(document));
     if (!newDocument)
         return nullptr;
 

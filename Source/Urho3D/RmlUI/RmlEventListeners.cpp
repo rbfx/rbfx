@@ -12,10 +12,12 @@
 #include "Urho3D/IO/Log.h"
 #include "Urho3D/Resource/JSONFile.h"
 #include "Urho3D/Resource/ResourceCache.h"
+#include "Urho3D/RmlUI/RmlScriptCallParser.h"
 #include "Urho3D/RmlUI/RmlUI.h"
 #include "Urho3D/RmlUI/RmlUIComponent.h"
 #include "Urho3D/Scene/Node.h"
 
+#include <climits>
 #include <regex>
 
 #include "Urho3D/DebugNew.h"
@@ -34,15 +36,22 @@ StringVector ParsePipe(ea::string_view str)
     StringVector result;
     result.push_back(EMPTY_STRING);
 
+    bool isQuoted = false;
     bool isEscaped = false;
     for (char ch : str)
     {
-        if (ch == '\'')
-            isEscaped = !isEscaped;
-        if (!isEscaped && ch == ';')
+        if (isQuoted && isEscaped)
+            isEscaped = false;
+        else if (isQuoted && ch == '\\')
+            isEscaped = true;
+        else if (ch == '\'')
+            isQuoted = !isQuoted;
+        else if (!isQuoted && ch == ';')
+        {
             result.push_back(EMPTY_STRING);
-        else
-            result.back() += ch;
+            continue;
+        }
+        result.back() += ch;
     }
 
     for (auto& str : result)
@@ -128,6 +137,8 @@ Rml::EventListener* CreateSingleEventListener(ea::string_view value, Rml::Elemen
         return SoundEventListener::CreateInstancer(value.substr(soundPrefix.size()), element);
     else if (value.starts_with(eventPrefix))
         return CustomEventListener::CreateInstancer(value.substr(eventPrefix.size()), element);
+    else if (RmlUI::GetScriptHost())
+        return ScriptCallEventListener::CreateInstancer(value, element);
     else
     {
         URHO3D_LOGWARNING("Unknown event '{}'", value);
@@ -241,6 +252,66 @@ void CustomEventListener::ProcessEvent(Rml::Event& event)
 }
 
 void CustomEventListener::OnDetach(Rml::Element* element)
+{
+    delete this;
+}
+
+Rml::EventListener* ScriptCallEventListener::CreateInstancer(ea::string_view value, Rml::Element* element)
+{
+    ParsedCall parsed;
+    ParseCallError error;
+    if (!ParseScriptCall(std::string_view(value.data(), value.size()), parsed, error))
+    {
+        URHO3D_LOGWARNING("Invalid syntax of script call '{}' at position {}: {}", value, error.position_,
+            error.message_.c_str());
+        return nullptr;
+    }
+
+    RmlScriptCall call;
+    call.function_ = parsed.function_.c_str();
+    call.source_ = ea::string(value.data(), value.size());
+    for (const ParsedArg& arg : parsed.args_)
+    {
+        Variant variant;
+        RmlScriptArgKind kind = RmlScriptArgKind::Value;
+        switch (arg.kind_)
+        {
+        case ParsedArgKind::Int:
+            if (arg.int_ >= INT_MIN && arg.int_ <= INT_MAX)
+                variant = static_cast<int>(arg.int_);
+            else
+                variant = static_cast<long long>(arg.int_);
+            break;
+        case ParsedArgKind::Float: variant = arg.float_; break;
+        case ParsedArgKind::Bool: variant = arg.bool_; break;
+        case ParsedArgKind::String: variant = ea::string(arg.text_.data(), arg.text_.size()); break;
+        case ParsedArgKind::Event: kind = RmlScriptArgKind::Event; break;
+        case ParsedArgKind::This: kind = RmlScriptArgKind::This; break;
+        case ParsedArgKind::Target: kind = RmlScriptArgKind::Target; break;
+        case ParsedArgKind::Document: kind = RmlScriptArgKind::Document; break;
+        case ParsedArgKind::ElementId:
+            kind = RmlScriptArgKind::ElementId;
+            variant = ea::string(arg.text_.data(), arg.text_.size());
+            break;
+        }
+        call.args_.push_back(variant);
+        call.kinds_.push_back(kind);
+    }
+    return new ScriptCallEventListener(ea::move(call));
+}
+
+ScriptCallEventListener::ScriptCallEventListener(RmlScriptCall&& call)
+    : call_(ea::move(call))
+{
+}
+
+void ScriptCallEventListener::ProcessEvent(Rml::Event& event)
+{
+    if (RmlScriptHost* host = RmlUI::GetScriptHost())
+        host->ProcessScriptCall(call_, event);
+}
+
+void ScriptCallEventListener::OnDetach(Rml::Element* element)
 {
     delete this;
 }

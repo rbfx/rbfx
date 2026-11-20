@@ -6,6 +6,7 @@
 
 
 #include "Urho3D/Core/Object.h"
+#include "Urho3D/RmlUI/RmlScriptHost.h"
 
 #include <RmlUi/Core/EventListener.h>
 
@@ -80,6 +81,24 @@ public:
 private:
     StringHash eventType_;
     VariantMap eventData_;
+};
+
+class URHO3D_API ScriptCallEventListener : public Rml::EventListener, public NonCopyable
+{
+public:
+    /// Parse the call text. Return null and log a warning on a syntax error.
+    static Rml::EventListener* CreateInstancer(ea::string_view value, Rml::Element* element);
+    explicit ScriptCallEventListener(RmlScriptCall&& call);
+
+    /// Implement Rml::EventListener
+    /// @{
+    void ProcessEvent(Rml::Event& event) override;
+    void OnDetach(Rml::Element* element) override;
+    /// @}
+
+private:
+    /// Parsed call, cached at the creation of the listener.
+    const RmlScriptCall call_;
 };
 
 }

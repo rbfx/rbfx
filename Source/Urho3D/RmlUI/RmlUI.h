@@ -20,10 +20,14 @@
 namespace Urho3D
 {
 
+class RmlScriptHost;
+class RmlUIComponent;
+
 namespace Detail
 {
 
 class RmlContext;
+class RmlDocument;
 class RmlPlugin;
 
 const Rml::String ComponentPtrAttribute = "__RmlUIComponentPtr__";
@@ -61,7 +65,13 @@ public:
     /// In such cases it is important to subscribe to OnDocumentReloaded signal and update handle change of document pointer.
     /// @param path Resource path to the .rml file.
     /// @param placeholderContext Optional context pointer for placeholder substitution (e.g., RmlUIComponent instance).
-    Rml::ElementDocument* LoadDocument(const ea::string& path, void* placeholderContext = nullptr);
+    /// @param owner Optional component that owns the document. Script hooks receive it during the load.
+    Rml::ElementDocument* LoadDocument(
+        const ea::string& path, void* placeholderContext = nullptr, RmlUIComponent* owner = nullptr);
+    /// Set the global script host. Pass null to remove it. The caller keeps the ownership.
+    static void SetScriptHost(RmlScriptHost* host);
+    /// Return the global script host or null.
+    static RmlScriptHost* GetScriptHost();
     /// Show or hide RmlUi debugger.
     void SetDebuggerVisible(bool visible);
     /// Return whether RmlUi debugger is visible.
@@ -163,7 +173,10 @@ private:
     bool isRendering_ = true;
     /// Other instances of RmlUI.
     ea::vector<WeakPtr<RmlUI>> siblingSubsystems_;
+    /// Owner component of the document that loads now.
+    RmlUIComponent* loadingOwner_ = nullptr;
 
+    friend class Detail::RmlDocument;
     friend class Detail::RmlPlugin;
 };
 

@@ -11,6 +11,7 @@
 #include "Urho3D/IO/Log.h"
 #include "Urho3D/Resource/BinaryFile.h"
 #include "Urho3D/RmlUI/RmlCanvasComponent.h"
+#include "Urho3D/RmlUI/RmlScriptHost.h"
 #include "Urho3D/RmlUI/RmlUI.h"
 #include "Urho3D/Scene/Node.h"
 #include "Urho3D/Scene/Scene.h"
@@ -292,7 +293,7 @@ void RmlUIComponent::OpenInternal()
     }
 
     // Load document from resource with placeholder substitution.
-    SetDocument(ui->LoadDocument(resource_.name_, this));
+    SetDocument(ui->LoadDocument(resource_.name_, this, this));
 
     if (document_ == nullptr)
     {
@@ -555,6 +556,23 @@ void RmlUIComponent::CreateDataModel()
     RegisterVariantDefinition(&*typeRegister_);
 
     modelConstructor_->BindEventCallback("focus", &RmlUIComponent::DoFocusById, this);
+    // data-event-click="script('function', value, ...)" calls a script function with the values.
+    modelConstructor_->BindEventCallback("script",
+        [](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& args)
+    {
+        RmlScriptHost* host = RmlUI::GetScriptHost();
+        if (!host || args.empty())
+            return;
+        RmlScriptCall call;
+        call.function_ = args[0].Get<Rml::String>().c_str();
+        call.source_ = "script('" + call.function_ + "', ...)";
+        for (unsigned i = 1; i < args.size(); ++i)
+        {
+            FromRmlUi(args[i], call.args_.push_back());
+            call.kinds_.push_back(RmlScriptArgKind::Value);
+        }
+        host->ProcessScriptCall(call, event);
+    });
 
     modelConstructor_->RegisterTransformFunc("is_key_ok", IsKeyOk);
     modelConstructor_->RegisterTransformFunc("is_key_cancel", IsKeyCancel);
