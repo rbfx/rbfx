@@ -119,6 +119,15 @@ void PluginStack::CopyBinariesToTemporaryDirectory()
 
     StringVector binaries;
     fs->ScanDir(binaries, binaryDirectory_, Format("*{}", DYN_LIB_SUFFIX), SCAN_FILES);
+#if URHO3D_SCRIPT_RUNTIME && !_WIN32
+    // Include managed assemblies (DLLs) for non-Windows platforms with script runtime enabled.
+    // Line above implicitly includes C# assembles on windows platforms, because DYN_LIB_SUFFIX is ".dll" on Windows.
+    {
+        StringVector managed;
+        fs->ScanDir(managed, binaryDirectory_, "*.dll", SCAN_FILES);
+        binaries.insert(binaries.end(), managed.begin(), managed.end());
+    }
+#endif
     RemoveUnwantedBinaries(binaries);
 
     if (!fs->CreateDirsRecursive(temporaryDirectory_))
