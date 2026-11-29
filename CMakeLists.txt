@@ -294,15 +294,16 @@ if (TARGET Profiler)
 endif ()
 
 # clang-tidy target
-find_program(CLANG_TIDY clang-tidy)
-if (CLANG_TIDY)
+# Not named CLANG_TIDY: libjuice has an option() with that name and would turn tidy on for its C files.
+find_program(RBFX_CLANG_TIDY_EXECUTABLE clang-tidy)
+if (RBFX_CLANG_TIDY_EXECUTABLE)
     file (GLOB_RECURSE SOURCE_FILES
         Source/Samples/**.cpp Source/Samples/**.h Source/Samples/**.hpp Source/Samples/**.inl
         Source/Urho3D/**.cpp Source/Urho3D/**.h Source/Urho3D/**.hpp
         Source/Tools/**.cpp Source/Tools/**.h Source/Tools/**.hpp
     )
     add_custom_target(tidy
-        COMMAND ${CLANG_TIDY} -p . -export-fixes=clang-tidy.yml -fix ${SOURCE_FILES}
+        COMMAND ${RBFX_CLANG_TIDY_EXECUTABLE} -p . -export-fixes=clang-tidy.yml -fix ${SOURCE_FILES}
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     )
     set_target_properties(tidy PROPERTIES EXCLUDE_FROM_ALL ON EXCLUDE_FROM_DEFAULT_BUILD ON)

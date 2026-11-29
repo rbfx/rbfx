@@ -10,7 +10,6 @@ option(NO_TESTS "Disable tests build" OFF)
 option(NO_EXPORT_HEADER "Disable export header" OFF)
 option(WARNINGS_AS_ERRORS "Treat warnings as errors" OFF)
 option(FUZZER "Enable oss-fuzz fuzzing" OFF)
-option(CLANG_TIDY "Enable clang-tidy" OFF)
 
 # Mitigations
 option(ENABLE_LOCALHOST_ADDRESS "List localhost addresses in candidates" OFF)
@@ -28,10 +27,7 @@ if(WIN32)
 	endif()
 endif()
 
-if(CLANG_TIDY)
-	set(CMAKE_C_CLANG_TIDY clang-tidy)
-endif()
-
+# clang-tidy never runs on this dependency (the engine cache variable CLANG_TIDY used to switch it on).
 set(LIBJUICE_SOURCES
 	${CMAKE_CURRENT_SOURCE_DIR}/src/addr.c
 	${CMAKE_CURRENT_SOURCE_DIR}/src/agent.c

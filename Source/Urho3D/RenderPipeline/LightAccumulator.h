@@ -9,6 +9,7 @@
 #include "Urho3D/Scene/Node.h"
 
 #include <EASTL/fixed_vector.h>
+#include <cassert>
 #include <EASTL/sort.h>
 
 namespace Urho3D

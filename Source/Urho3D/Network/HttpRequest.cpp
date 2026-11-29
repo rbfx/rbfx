@@ -14,6 +14,9 @@
 #include <emscripten/fetch.h>
 #else
 #include <Civetweb/civetweb.h>
+
+#include <chrono>
+#include <thread>
 #endif
 
 #include "Urho3D/DebugNew.h"
@@ -247,13 +250,29 @@ void HttpRequest::ThreadFunction()
         }
     }
 
+    // A client connection has no request timeout: mg_read returns 0 when no data is ready yet (seen with TLS).
+    // Wait for the data while the announced Content-Length is not complete. Without a length (chunked or closed
+    // connection) a read of 0 can also be the end, so wait only 2 s for more data.
+    const mg_response_info* info = mg_get_response_info(connection);
+    const long long expectedSize = info ? info->content_length : -1;
+    long long receivedSize = 0;
+    unsigned idleCount = 0;
+    const unsigned maxIdle = expectedSize >= 0 ? 1000 : 200;
+
     // Loop while should run, read data from the connection, copy to the main thread buffer if there is space
     while (shouldRun_)
     {
         // Read less than full buffer to be able to distinguish between full and empty ring buffer. Reading may block
         int bytesRead = mg_read(connection, readBuffer, sizeof(readBuffer));
+        if (bytesRead == 0 && receivedSize != expectedSize && ++idleCount < maxIdle)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
+        }
         if (bytesRead <= 0)
             break;
+        idleCount = 0;
+        receivedSize += bytesRead;
 
         MutexLock lock(mutex_);
         unsigned writePos = readBuffer_.GetSize();
