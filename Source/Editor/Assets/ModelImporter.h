@@ -83,7 +83,8 @@ private:
     /// Handler of GLTF file. Deletes temporary file on destruction.
     using GLTFFileHandle = ea::shared_ptr<const GLTFFileInfo>;
 
-    bool ImportGLTF(GLTFFileHandle fileHandle, const TransformerParams& params, const AssetTransformerInput& input,
+    template <class Importer>
+    bool ImportModel(GLTFFileHandle fileHandle, const TransformerParams& params, const AssetTransformerInput& input,
         AssetTransformerOutput& output, const AssetTransformerVector& transformers);
 
     ea::string GetParametersFileName(const ea::string& fileName) const;
@@ -93,8 +94,6 @@ private:
         const ea::string& fileName, const TransformerParams& params, const ea::string& tempPath) const;
 
     GLTFFileHandle LoadDataNative(const ea::string& fileName, const TransformerParams& params) const;
-    GLTFFileHandle LoadDataFromFBX(
-        const ea::string& fileName, const TransformerParams& params, const ea::string& tempPath) const;
     GLTFFileHandle LoadDataFromBlend(
         const ea::string& fileName, const TransformerParams& params, const ea::string& tempPath) const;
 

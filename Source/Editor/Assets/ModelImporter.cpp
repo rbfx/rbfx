@@ -9,6 +9,7 @@
 #include <Urho3D/IO/ArchiveSerialization.h>
 #include <Urho3D/IO/FileSystem.h>
 #include <Urho3D/Resource/JSONFile.h>
+#include <Urho3D/Utility/FBXImporter.h>
 #if URHO3D_GLOW
     #include <Urho3D/Glow/LightmapUVGenerator.h>
 #endif
@@ -183,18 +184,7 @@ bool ModelImporter::IsApplicable(const AssetTransformerInput& input)
         return true;
 
     if (IsFileNameFBX(input.resourceName_))
-    {
-        if (!toolManager->HasFBX2glTF())
-        {
-            static bool logged = false;
-            if (!logged)
-                URHO3D_LOGERROR("FBX2glTF is not found, cannot import FBX files. See Settings/Editor/ExternalTools.");
-            logged = true;
-            return false;
-        }
-
         return true;
-    }
 
     if (IsFileNameBlend(input.resourceName_))
     {
@@ -226,22 +216,25 @@ bool ModelImporter::Execute(
     if (!handle)
         return false;
 
-    return ImportGLTF(handle, params, input, output, transformers);
+    if (IsFileNameFBX(input.inputFileName_, false))
+        return ImportModel<FBXImporter>(handle, params, input, output, transformers);
+    return ImportModel<GLTFImporter>(handle, params, input, output, transformers);
 }
 
-bool ModelImporter::ImportGLTF(GLTFFileHandle fileHandle, const TransformerParams& params,
+template <class Importer>
+bool ModelImporter::ImportModel(GLTFFileHandle fileHandle, const TransformerParams& params,
     const AssetTransformerInput& input, AssetTransformerOutput& output, const AssetTransformerVector& transformers)
 {
     currentParams_ = &params;
     const auto metadataGuard = ea::make_finally([&] { currentParams_ = nullptr; });
 
-    auto importer = MakeShared<GLTFImporter>(context_, params);
+    auto importer = MakeShared<Importer>(context_, params);
 
     const ea::string outputPath = AddTrailingSlash(input.outputFileName_);
     const ea::string resourceNamePrefix = AddTrailingSlash(input.outputResourceName_);
     if (!importer->LoadFile(fileHandle->fileName_))
     {
-        URHO3D_LOGERROR("Failed to load asset {} as GLTF model", input.resourceName_);
+        URHO3D_LOGERROR("Failed to load asset {} as model", input.resourceName_);
         return false;
     }
 
@@ -455,7 +448,7 @@ ModelImporter::GLTFFileHandle ModelImporter::LoadData(
     }
     else if (IsFileNameFBX(fileName, false))
     {
-        return LoadDataFromFBX(fileName, params, tempPath);
+        return LoadDataNative(fileName, params);
     }
     else if (IsFileNameBlend(fileName, false))
     {
@@ -473,38 +466,6 @@ ModelImporter::GLTFFileHandle ModelImporter::LoadDataNative(
         return nullptr;
 
     return ea::make_shared<GLTFFileInfo>(GLTFFileInfo{fileName});
-}
-
-ModelImporter::GLTFFileHandle ModelImporter::LoadDataFromFBX(
-    const ea::string& fileName, const TransformerParams& params, const ea::string& tempPath) const
-{
-    auto fs = context_->GetSubsystem<FileSystem>();
-    const auto toolManager = GetToolManager();
-
-    if (!fs->FileExists(fileName))
-        return nullptr;
-
-    // fbx2gltf generates extra files that we don't want to copy, create another temporary directory for those
-    const TemporaryDir fbxTempFolderHolder{context_, RemoveTrailingSlash(tempPath) + ".2"};
-
-    const ea::string tempGltfFile = Format("{}{}.glb", tempPath, GenerateUUID());
-    const StringVector arguments{
-        "--binary", "--input", fileName, "--output", tempGltfFile, "--fbx-temp-dir", fbxTempFolderHolder.GetPath()};
-
-    ea::string commandOutput;
-    if (fs->SystemRun(toolManager->GetFBX2glTF(), arguments, commandOutput) != 0)
-    {
-        URHO3D_LOGERROR("{}", commandOutput);
-        return nullptr;
-    }
-    URHO3D_LOGDEBUG("FBX2glTF output:\n{}", commandOutput);
-
-    const auto deleter = [fs](GLTFFileInfo* handle)
-    {
-        fs->Delete(handle->fileName_);
-        delete handle;
-    };
-    return ea::shared_ptr<GLTFFileInfo>(new GLTFFileInfo{tempGltfFile}, deleter);
 }
 
 ModelImporter::GLTFFileHandle ModelImporter::LoadDataFromBlend(
