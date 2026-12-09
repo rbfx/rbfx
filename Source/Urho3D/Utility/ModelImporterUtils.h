@@ -23,6 +23,7 @@
 #include <EASTL/array.h>
 #include <EASTL/functional.h>
 #include <EASTL/optional.h>
+#include <EASTL/unordered_set.h>
 
 namespace Urho3D
 {

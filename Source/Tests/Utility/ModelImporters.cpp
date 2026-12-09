@@ -1178,8 +1178,10 @@ Connections:  {
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
     const auto importer = ImportFBX(context, fbx, "Mixed/");
 
+    // Keep the model view alive during the loop.
+    const auto modelView = LoadModelView(context, "Mixed/Models/Mixed.mdl");
     ea::vector<PrimitiveType> primitiveTypes;
-    for (const GeometryView& geometry : LoadModelView(context, "Mixed/Models/Mixed.mdl")->GetGeometries())
+    for (const GeometryView& geometry : modelView->GetGeometries())
     {
         for (const GeometryLODView& lod : geometry.lods_)
             primitiveTypes.push_back(lod.primitiveType_);
