@@ -34,7 +34,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <filesystem>
 #include <memory>
 #include <string>
 #include <ufbx.h>
@@ -157,11 +156,10 @@ ufbx_load_opts GetLoadOptions(size_t sourceSize)
 }
 
 /// Return the size of the file in bytes, or zero on error.
-size_t GetSourceFileSize(const ea::string& fileName)
+size_t GetSourceFileSize(Context* context, const ea::string& fileName)
 {
-    std::error_code error;
-    const auto size = std::filesystem::file_size(std::filesystem::u8path(fileName.c_str()), error);
-    return error ? 0 : static_cast<size_t>(ea::min<uintmax_t>(size, SIZE_MAX));
+    File file(context, fileName);
+    return file.IsOpen() ? file.GetSize() : 0;
 }
 
 struct SceneDeleter
@@ -1891,14 +1889,10 @@ private:
         constexpr unsigned MaxSearchDepth = 4;
         constexpr unsigned MaxSearchDirectories = 512;
         std::vector<PendingDirectory> pending;
-        std::unordered_set<std::filesystem::path> visited;
+        std::unordered_set<std::string> visited;
         const auto addPending = [&](const ea::string& path, unsigned depth, bool restricted)
         {
-            std::error_code error;
-            std::filesystem::path canonical = std::filesystem::canonical(std::filesystem::u8path(path.c_str()), error);
-            if (error)
-                canonical = std::filesystem::u8path(ResolvePath(path).c_str());
-            if (visited.emplace(std::move(canonical)).second)
+            if (visited.emplace(ResolvePath(path).c_str()).second)
                 pending.push_back({AddTrailingSlash(path), depth, restricted});
         };
         const ea::string& sourceDirectory = sources_[0].sourceDirectory_;
@@ -2696,7 +2690,7 @@ bool FBXImporter::LoadFile(const ea::string& fileName)
         URHO3D_LOGERROR("Primary source model is already loaded");
         return false;
     }
-    ufbx_load_opts options = GetLoadOptions(GetSourceFileSize(fileName));
+    ufbx_load_opts options = GetLoadOptions(GetSourceFileSize(context_, fileName));
     ufbx_error error{};
     ScenePtr scene{ufbx_load_file(fileName.c_str(), &options, &error)};
     if (!scene)
@@ -2743,7 +2737,7 @@ bool FBXImporter::MergeFile(const ea::string& fileName, const ea::string& assetN
         URHO3D_LOGERROR("Source FBX model is already processed");
         return false;
     }
-    ufbx_load_opts options = GetLoadOptions(GetSourceFileSize(fileName));
+    ufbx_load_opts options = GetLoadOptions(GetSourceFileSize(context_, fileName));
     ufbx_error error{};
     ScenePtr scene{ufbx_load_file(fileName.c_str(), &options, &error)};
     if (!scene)

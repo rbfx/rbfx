@@ -21,8 +21,8 @@ class Model;
 struct URHO3D_API ModelVertexFormat
 {
     static const VertexElementType Undefined = MAX_VERTEX_ELEMENT_TYPES;
-    static const unsigned MaxColors = 4;
-    static const unsigned MaxUVs = 4;
+    static constexpr unsigned MaxColors = 4;
+    static constexpr unsigned MaxUVs = 4;
 
     /// Vertex element formats
     /// @{
@@ -49,9 +49,9 @@ struct URHO3D_API ModelVertexFormat
 /// Warning: ModelVertex must be equivalent to an array of Vector4.
 struct URHO3D_API ModelVertex
 {
-    static const unsigned MaxBones = 4;
-    static const unsigned MaxColors = ModelVertexFormat::MaxColors;
-    static const unsigned MaxUVs = ModelVertexFormat::MaxUVs;
+    static constexpr unsigned MaxBones = 4;
+    static constexpr unsigned MaxColors = ModelVertexFormat::MaxColors;
+    static constexpr unsigned MaxUVs = ModelVertexFormat::MaxUVs;
     /// Vertex elements corresponding to full ModelVertex.
     static const ea::vector<VertexElement> VertexElements;
     using BoneArray = ea::array<ea::pair<unsigned, float>, MaxBones>;

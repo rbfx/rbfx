@@ -3,14 +3,19 @@
 
 #include "../CommonUtils.h"
 
+#include <Urho3D/Core/Exception.h>
+#include <Urho3D/Graphics/AnimatedModel.h>
 #include <Urho3D/Graphics/Animation.h>
+#include <Urho3D/Graphics/Geometry.h>
+#include <Urho3D/Graphics/Graphics.h>
+#include <Urho3D/Graphics/Material.h>
 #include <Urho3D/Graphics/Model.h>
 #include <Urho3D/Graphics/ModelView.h>
-#include <Urho3D/IO/VectorBuffer.h>
 #include <Urho3D/Graphics/StaticModel.h>
 #include <Urho3D/Graphics/Technique.h>
 #include <Urho3D/IO/File.h>
 #include <Urho3D/IO/FileSystem.h>
+#include <Urho3D/IO/VectorBuffer.h>
 #include <Urho3D/RenderPipeline/ShaderConsts.h>
 #include <Urho3D/Resource/Image.h>
 #include <Urho3D/Resource/ResourceCache.h>
@@ -18,6 +23,9 @@
 #include <Urho3D/Scene/Scene.h>
 #include <Urho3D/Utility/FBXImporter.h>
 #include <Urho3D/Utility/GLTFImporter.h>
+
+#include <cmath>
+#include <thread>
 
 namespace
 {
@@ -86,6 +94,41 @@ ea::vector<AnimationKeyFrame> ImportBoneKeyFrames(Context* context, const ea::st
     REQUIRE(track);
     return track->keyFrames_;
 }
+
+/// Import FBX text from memory. The imported resources stay in the resource cache while the importer is alive.
+SharedPtr<FBXImporter> ImportFBX(Context* context, const ea::string& fbx, const ea::string& resourceNamePrefix,
+    FBXImporterCallback* callback = nullptr)
+{
+    auto importer = MakeShared<FBXImporter>(context, GetTestSettings());
+    REQUIRE(importer->LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
+    REQUIRE(importer->Process("", resourceNamePrefix, callback));
+    return importer;
+}
+
+/// Read an imported model from the resource cache.
+SharedPtr<ModelView> LoadModelView(Context* context, const ea::string& modelName)
+{
+    auto model = context->GetSubsystem<ResourceCache>()->GetExistingResource<Model>(modelName);
+    REQUIRE(model);
+    auto modelView = MakeShared<ModelView>(context);
+    REQUIRE(modelView->ImportModel(model));
+    return modelView;
+}
+
+/// Give an artificial skin to the nodes with the given names.
+class ArtificialSkinCallback : public FBXImporterCallback
+{
+public:
+    explicit ArtificialSkinCallback(ea::vector<ea::string> nodes)
+        : nodes_(ea::move(nodes))
+    {
+    }
+
+    ea::vector<ea::string> GetArtificialSkinNodes() override { return nodes_; }
+
+private:
+    ea::vector<ea::string> nodes_;
+};
 
 ea::string CreateOversizedSkinFBX(unsigned numBones)
 {
@@ -499,15 +542,16 @@ Connections:  {
 )";
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
-    CaptureImporterCallback callback;
-    callback.artificialSkinNodes_ = {"Quad"};
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "Test/", &callback));
+    ArtificialSkinCallback callback{{"Quad"}};
+    const auto importer = ImportFBX(context, fbx, "Test/", &callback);
 
-    CHECK(callback.numVertices_ == 4);
-    CHECK(callback.numIndices_ == 6);
-    CHECK(callback.numBones_ == 1);
+    const auto modelView = LoadModelView(context, "Test/Models/Quad.mdl");
+    REQUIRE(modelView->GetGeometries().size() == 1);
+    REQUIRE(modelView->GetGeometries()[0].lods_.size() == 1);
+    const GeometryLODView& lod = modelView->GetGeometries()[0].lods_[0];
+    CHECK(lod.vertices_.size() == 4);
+    CHECK(lod.indices_.size() == 6);
+    CHECK(modelView->GetBones().size() == 1);
 }
 
 TEST_CASE("FBX importer ignores unweighted skin clusters")
@@ -562,12 +606,9 @@ Connections:  {
 )";
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
-    CaptureImporterCallback callback;
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "Skin/", &callback));
+    const auto importer = ImportFBX(context, fbx, "Skin/");
 
-    CHECK(callback.numBones_ == 1);
+    CHECK(LoadModelView(context, "Skin/Models/Triangle.mdl")->GetBones().size() == 1);
 }
 
 TEST_CASE("FBX importer keeps unweighted skin vertices on the mesh node")
@@ -648,9 +689,7 @@ Connections:  {
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
     SkinCallback callback;
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "Skin/", &callback));
+    const auto importer = ImportFBX(context, fbx, "Skin/", &callback);
 
     REQUIRE(callback.skinnedPositions_.size() == 3);
     for (unsigned i = 0; i < 3; ++i)
@@ -735,9 +774,7 @@ Connections:  {{
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
     LodCallback callback;
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "Lod/", &callback));
+    const auto importer = ImportFBX(context, fbx, "Lod/", &callback);
 
     REQUIRE(callback.lodDistances_.size() == 1);
     const ea::vector<float>& distances = callback.lodDistances_[0];
@@ -794,12 +831,12 @@ Connections:  {{
         step);
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
-    CaptureImporterCallback callback;
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "Nurbs/", &callback));
+    const auto importer = ImportFBX(context, fbx, "Nurbs/");
 
-    CHECK(callback.numIndices_ == segments * segments * 2 * 3);
+    const auto modelView = LoadModelView(context, "Nurbs/Models/Patch.mdl");
+    REQUIRE(modelView->GetGeometries().size() == 1);
+    REQUIRE(modelView->GetGeometries()[0].lods_.size() == 1);
+    CHECK(modelView->GetGeometries()[0].lods_[0].indices_.size() == segments * segments * 2 * 3);
 }
 
 TEST_CASE("FBX importer rejects NURBS surfaces with overflowing dimensions")
@@ -975,9 +1012,7 @@ Connections:  {
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
     FiniteCallback callback;
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "NonFinite/", &callback));
+    const auto importer = ImportFBX(context, fbx, "NonFinite/", &callback);
 
     CHECK(callback.numVertices_ == 3);
     CHECK(callback.allFinite_);
@@ -991,9 +1026,7 @@ TEST_CASE("FBX importer splits oversized bone palettes")
     const ea::string fbx = CreateOversizedSkinFBX(NumWeightedBones);
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "Palette/", nullptr));
+    const auto importer = ImportFBX(context, fbx, "Palette/");
 
     auto cache = context->GetSubsystem<ResourceCache>();
     CheckOversizedBonePalettes(cache->GetExistingResource<Model>("Palette/Models/Oversized.mdl"), NumWeightedBones);
@@ -1108,13 +1141,15 @@ Connections:  {
 )";
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
-    CaptureImporterCallback callback;
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "Tangent/", &callback));
+    const auto importer = ImportFBX(context, fbx, "Tangent/");
 
-    CHECK(Abs(callback.tangent_.x_) > 0.9f);
-    CHECK(Abs(callback.tangent_.y_) < 0.1f);
+    const auto modelView = LoadModelView(context, "Tangent/Models/Triangle.mdl");
+    REQUIRE(modelView->GetGeometries().size() == 1);
+    REQUIRE(modelView->GetGeometries()[0].lods_.size() == 1);
+    REQUIRE_FALSE(modelView->GetGeometries()[0].lods_[0].vertices_.empty());
+    const Vector3 tangent = modelView->GetGeometries()[0].lods_[0].vertices_[0].GetTangent();
+    CHECK(Abs(tangent.x_) > 0.9f);
+    CHECK(Abs(tangent.y_) < 0.1f);
 }
 
 TEST_CASE("FBX importer preserves point and line faces")
@@ -1141,12 +1176,15 @@ Connections:  {
 )";
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
-    CaptureImporterCallback callback;
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "Mixed/", &callback));
+    const auto importer = ImportFBX(context, fbx, "Mixed/");
 
-    CHECK(callback.primitiveTypes_ == ea::vector<PrimitiveType>{TRIANGLE_LIST, LINE_LIST, POINT_LIST});
+    ea::vector<PrimitiveType> primitiveTypes;
+    for (const GeometryView& geometry : LoadModelView(context, "Mixed/Models/Mixed.mdl")->GetGeometries())
+    {
+        for (const GeometryLODView& lod : geometry.lods_)
+            primitiveTypes.push_back(lod.primitiveType_);
+    }
+    CHECK(primitiveTypes == ea::vector<PrimitiveType>{TRIANGLE_LIST, LINE_LIST, POINT_LIST});
 }
 
 TEST_CASE("FBX importer applies per-vertex blend shape weights")
@@ -1190,18 +1228,21 @@ Connections:  {
 )";
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
-    CaptureImporterCallback callback;
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "Weighted/", &callback));
+    const auto importer = ImportFBX(context, fbx, "Weighted/");
 
-    REQUIRE(callback.vertexMorphs_.size() == 2);
-    CHECK(callback.vertexMorphs_[0].index_ == 1);
-    CHECK(callback.vertexMorphs_[0].positionDelta_ == Vector3{0.0f, 0.5f, 0.0f});
-    CHECK(callback.vertexMorphs_[0].normalDelta_ == Vector3{0.0f, 0.0f, 0.5f});
-    CHECK(callback.vertexMorphs_[1].index_ == 2);
-    CHECK(callback.vertexMorphs_[1].positionDelta_ == Vector3::UP);
-    CHECK(callback.vertexMorphs_[1].normalDelta_ == Vector3::FORWARD);
+    const auto modelView = LoadModelView(context, "Weighted/Models/Triangle.mdl");
+    REQUIRE(modelView->GetGeometries().size() == 1);
+    REQUIRE(modelView->GetGeometries()[0].lods_.size() == 1);
+    const auto& morphs = modelView->GetGeometries()[0].lods_[0].morphs_;
+    REQUIRE(morphs.contains(0));
+    const ModelVertexMorphVector& vertexMorphs = morphs.at(0);
+    REQUIRE(vertexMorphs.size() == 2);
+    CHECK(vertexMorphs[0].index_ == 1);
+    CHECK(vertexMorphs[0].positionDelta_ == Vector3{0.0f, 0.5f, 0.0f});
+    CHECK(vertexMorphs[0].normalDelta_ == Vector3{0.0f, 0.0f, 0.5f});
+    CHECK(vertexMorphs[1].index_ == 2);
+    CHECK(vertexMorphs[1].positionDelta_ == Vector3::UP);
+    CHECK(vertexMorphs[1].normalDelta_ == Vector3::FORWARD);
 }
 
 TEST_CASE("FBX importer attaches one component for combined LODs")
@@ -1248,9 +1289,7 @@ Connections:  {
 )";
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "LOD/", nullptr));
+    const auto importer = ImportFBX(context, fbx, "LOD/");
 
     auto cache = context->GetSubsystem<ResourceCache>();
     PrefabResource* prefab = cache->GetExistingResource<PrefabResource>("LOD/Prefab.prefab");
@@ -1299,11 +1338,8 @@ Connections:  {
 )";
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
-    CaptureImporterCallback callback;
-    callback.artificialSkinNodes_ = {"First", "Second"};
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "Skeletons/", &callback));
+    ArtificialSkinCallback callback{{"First", "Second"}};
+    const auto importer = ImportFBX(context, fbx, "Skeletons/", &callback);
 
     auto cache = context->GetSubsystem<ResourceCache>();
     PrefabResource* prefab = cache->GetExistingResource<PrefabResource>("Skeletons/Prefab.prefab");
@@ -1350,17 +1386,31 @@ Connections:  {
 }
 )";
 
+    // The callback sees the material in the cache, then fails the import.
+    struct FailureCallback : public FBXImporterCallback
+    {
+        ResourceCache* cache_{};
+        ea::string materialName_;
+        bool materialWasCached_{};
+
+        void OnModelLoaded(ModelView& modelView) override
+        {
+            if (!modelView.GetGeometries().empty())
+                materialName_ = modelView.GetGeometries()[0].material_;
+            materialWasCached_ = !materialName_.empty() && cache_->GetExistingResource<Material>(materialName_);
+            throw RuntimeException("Expected importer callback failure");
+        }
+    };
+
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
     auto cache = context->GetSubsystem<ResourceCache>();
-    CaptureImporterCallback callback;
-    callback.failOnModel_ = true;
-    callback.resourceCache_ = cache;
+    FailureCallback callback;
+    callback.cache_ = cache;
     FBXImporter importer{context, GetTestSettings()};
     REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
     CHECK_FALSE(importer.Process("", "Failure/", &callback));
 
     REQUIRE(callback.materialWasCached_);
-    REQUIRE_FALSE(callback.materialName_.empty());
     CHECK(cache->GetExistingResource<Material>(callback.materialName_) == nullptr);
 }
 
@@ -1591,11 +1641,8 @@ Connections:  {
 )";
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
-    CaptureImporterCallback callback;
-    callback.artificialSkinNodes_ = {"Hidden"};
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "Visibility/", &callback));
+    ArtificialSkinCallback callback{{"Hidden"}};
+    const auto importer = ImportFBX(context, fbx, "Visibility/", &callback);
 
     auto cache = context->GetSubsystem<ResourceCache>();
     PrefabResource* prefab = cache->GetExistingResource<PrefabResource>("Visibility/Prefab.prefab");
@@ -1687,16 +1734,15 @@ Connections:  {
 )";
 
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
-    CaptureImporterCallback callback;
-    callback.artificialSkinNodes_ = {"Skin"};
-    FBXImporter importer{context, GetTestSettings()};
-    REQUIRE(importer.LoadFileBinary({reinterpret_cast<const unsigned char*>(fbx.data()), fbx.size()}));
-    REQUIRE(importer.Process("", "MorphPath/", &callback));
+    ArtificialSkinCallback callback{{"Skin"}};
+    const auto importer = ImportFBX(context, fbx, "MorphPath/", &callback);
 
-    const auto track = ea::find_if(callback.variantTrackNames_.begin(), callback.variantTrackNames_.end(),
-        [](const ea::string& name) { return name.ends_with("/Morphs/0"); });
-    REQUIRE(track != callback.variantTrackNames_.end());
-    CHECK(track->contains("Skin Skeleton/Skin/Morph"));
+    auto cache = context->GetSubsystem<ResourceCache>();
+    auto animation = cache->GetExistingResource<Animation>("MorphPath/Animations/Morph.ani");
+    REQUIRE(animation);
+    const VariantAnimationTrack* track = FindVariantTrack(*animation, "/Morphs/0");
+    REQUIRE(track);
+    CHECK(track->name_.contains("Skin Skeleton/Skin/Morph"));
 }
 
 TEST_CASE("FBX importer normalizes merged animation space")

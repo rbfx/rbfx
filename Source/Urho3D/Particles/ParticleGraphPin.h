@@ -48,7 +48,7 @@ struct ParticleGraphPinRef
 };
 
 /// Pin of a node in particle graph.
-class ParticleGraphPin
+class URHO3D_API ParticleGraphPin
 {
 public:
     /// Construct default pin.
