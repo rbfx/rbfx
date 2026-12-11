@@ -16,6 +16,9 @@
 #include "Urho3D/Scene/Node.h"
 #ifdef URHO3D_PHYSICS
     #include "Urho3D/Physics/CollisionShape.h"
+#else
+    #include "Urho3D/Scene/Scene.h"
+    #include "Urho3D/Scene/ScenePhysicsEvents.h"
 #endif
 
 #include <Detour/DetourAlloc.h>
@@ -171,6 +174,20 @@ void AppendNavigationGeometry(
             geometryList.push_back(info);
             collisionShapeFound = true;
         }
+    }
+    if (!collisionShapeFound)
+#else
+    bool collisionShapeFound = false;
+    if (Scene* scene = node->GetScene())
+    {
+        using namespace NavigationGeometryCollect;
+        VariantMap& eventData = scene->GetEventDataMap();
+        eventData[P_NODE] = node;
+        eventData[P_GEOMETRYLIST] = static_cast<void*>(&geometryList);
+        eventData[P_INVERSEROOTTRANSFORM] = inverseRootTransform;
+        eventData[P_AREAID] = static_cast<unsigned>(areaId);
+        scene->SendEvent(E_NAVIGATIONGEOMETRYCOLLECT, eventData);
+        collisionShapeFound = eventData[P_HANDLED].GetBool();
     }
     if (!collisionShapeFound)
 #endif

@@ -188,6 +188,9 @@ Component* Component::GetFixedUpdateSource()
     {
 #ifdef URHO3D_PHYSICS
         ret = scene->GetComponent<PhysicsWorld>();
+#else
+        // A physics plugin can supply the world.
+        ret = scene->GetComponent(StringHash("PhysicsWorld"));
 #endif
 #ifdef URHO3D_PHYSICS2D
         if (!ret)

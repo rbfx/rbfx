@@ -29,6 +29,8 @@
 #include "Urho3D/Navigation/OffMeshConnection.h"
 #ifdef URHO3D_PHYSICS
 #include "Urho3D/Physics/CollisionShape.h"
+#else
+#include "Urho3D/Scene/ScenePhysicsEvents.h"
 #endif
 #include "Urho3D/Scene/Scene.h"
 #include "Urho3D/Scene/SceneEvents.h"
@@ -1232,6 +1234,26 @@ void NavigationMesh::CollectTileGeometry(NavBuildData& build, const Matrix3x4& r
                     break;
                 }
 
+                continue;
+            }
+#else
+            Scene* scene = geometryInfo.component_->GetScene();
+            if (scene && !dynamic_cast<Drawable*>(geometryInfo.component_))
+            {
+                using namespace NavigationGeometryBuild;
+                VariantMap& eventData = scene->GetEventDataMap();
+                eventData[P_COMPONENT] = geometryInfo.component_;
+                eventData[P_BUILDDATA] = static_cast<void*>(&build);
+                eventData[P_TRANSFORM] = transform;
+                eventData[P_AREAID] = static_cast<unsigned>(geometryInfo.areaId_);
+                scene->SendEvent(E_NAVIGATIONGEOMETRYBUILD, eventData);
+
+                if (auto* model = static_cast<Model*>(eventData[P_MODEL].GetPtr()))
+                {
+                    const unsigned lodLevel = eventData[P_LODLEVEL].GetUInt();
+                    for (unsigned j = 0; j < model->GetNumGeometries(); ++j)
+                        AddTriMeshGeometry(build, model->GetGeometry(j, lodLevel), transform, geometryInfo.areaId_);
+                }
                 continue;
             }
 #endif
