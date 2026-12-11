@@ -18,7 +18,7 @@ namespace Urho3D
 {
 
 #ifdef __ANDROID__
-static const char* APK = "/apk/";
+inline const char* APK = "/apk/";
 // Macro for checking if a given pathname is inside APK's assets directory
 #define URHO3D_IS_ASSET(p) p.starts_with(APK)
 // Macro for truncating the APK prefix string from the asset pathname and at the same time patching the directory name components (see custom_rules.xml)
@@ -28,7 +28,7 @@ static const char* APK = "/apk/";
 #define URHO3D_ASSET(p) p.substr(5).c_str()
 #endif
 #else
-static const char* APK = "";
+inline const char* APK = "";
 #endif
 
 class PackageFile;

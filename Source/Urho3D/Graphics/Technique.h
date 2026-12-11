@@ -15,7 +15,7 @@ namespace Urho3D
 
 class ShaderVariation;
 
-static const char* blendModeNames[] =
+inline const char* blendModeNames[] =
 {
     "replace",
     "add",
@@ -30,7 +30,7 @@ static const char* blendModeNames[] =
     nullptr
 };
 
-static const char* compareModeNames[] =
+inline const char* compareModeNames[] =
 {
     "always",
     "equal",
@@ -42,7 +42,7 @@ static const char* compareModeNames[] =
     nullptr
 };
 
-static const char* lightingModeNames[] =
+inline const char* lightingModeNames[] =
 {
     "unlit",
     "pervertex",

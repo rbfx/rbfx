@@ -28,7 +28,7 @@ class ValueAnimationInfo;
 
 static const unsigned char DEFAULT_RENDER_ORDER = 128;
 
-static const char* cullModeNames[] =
+inline const char* cullModeNames[] =
 {
     "none",
     "ccw",
@@ -36,7 +36,7 @@ static const char* cullModeNames[] =
     nullptr
 };
 
-static const char* fillModeNames[] =
+inline const char* fillModeNames[] =
 {
     "solid",
     "wireframe",

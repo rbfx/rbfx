@@ -1016,6 +1016,14 @@ void RegisterRmlUILibrary(Context* context)
 
 } // namespace Urho3D
 
+// GCC takes the visibility from the "extern template" in RmlUI.h and warns here. MSVC needs the export here.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wattributes"
+#endif
 template class URHO3D_API Rml::Family<Urho3D::Variant>;
 template class URHO3D_API Rml::Family<Urho3D::VariantVector>;
 template class URHO3D_API Rml::Family<Urho3D::VariantMap>;
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif

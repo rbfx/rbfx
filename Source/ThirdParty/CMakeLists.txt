@@ -91,6 +91,10 @@ if (URHO3D_GLOW AND DESKTOP)
     set (EMBREE_API_NAMESPACE "embree3" CACHE STRING "" FORCE)
     set (EMBREE_CMAKEEXPORT_DIR "${CMAKE_INSTALL_LIBDIR}")
     add_subdirectory(embree)
+    # Embree is vendored code. Disable all warnings for its targets.
+    foreach (target embree lexers math simd sys tasking)
+        target_compile_options(${target} PRIVATE -w)
+    endforeach ()
     install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/embree/include/
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
         COMPONENT ThirdParty)
