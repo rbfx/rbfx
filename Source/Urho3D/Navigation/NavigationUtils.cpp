@@ -14,12 +14,8 @@
 #include "Urho3D/Navigation/NavArea.h"
 #include "Urho3D/Navigation/OffMeshConnection.h"
 #include "Urho3D/Scene/Node.h"
-#ifdef URHO3D_PHYSICS
-    #include "Urho3D/Physics/CollisionShape.h"
-#else
-    #include "Urho3D/Scene/Scene.h"
-    #include "Urho3D/Scene/ScenePhysicsEvents.h"
-#endif
+#include "Urho3D/Scene/Scene.h"
+#include "Urho3D/Scene/ScenePhysicsEvents.h"
 
 #include <Detour/DetourAlloc.h>
 #include <Recast/Recast.h>
@@ -147,36 +143,7 @@ void DeduceAreaIds(
 void AppendNavigationGeometry(
     NavigationGeometryInfoVector& geometryList, Node* node, const Matrix3x4& inverseRootTransform, unsigned char areaId)
 {
-#ifdef URHO3D_PHYSICS
-    // Prefer compatible physics collision shapes (triangle mesh, convex hull, box) if found.
-    // Then fallback to visible geometry
-    ea::vector<CollisionShape*> collisionShapes;
-    node->GetComponents<CollisionShape>(collisionShapes);
-    bool collisionShapeFound = false;
-
-    for (unsigned i = 0; i < collisionShapes.size(); ++i)
-    {
-        CollisionShape* shape = collisionShapes[i];
-        if (!shape->IsEnabledEffective())
-            continue;
-
-        ShapeType type = shape->GetShapeType();
-        if ((type == SHAPE_BOX || type == SHAPE_TRIANGLEMESH || type == SHAPE_CONVEXHULL) && shape->GetCollisionShape())
-        {
-            Matrix3x4 shapeTransform(shape->GetPosition(), shape->GetRotation(), shape->GetSize());
-
-            NavigationGeometryInfo info;
-            info.component_ = shape;
-            info.transform_ = inverseRootTransform * node->GetWorldTransform() * shapeTransform;
-            info.boundingBox_ = shape->GetWorldBoundingBox().Transformed(inverseRootTransform);
-            info.areaId_ = areaId;
-
-            geometryList.push_back(info);
-            collisionShapeFound = true;
-        }
-    }
-    if (!collisionShapeFound)
-#else
+    // Prefer compatible physics collision shapes if found. Then fallback to visible geometry.
     bool collisionShapeFound = false;
     if (Scene* scene = node->GetScene())
     {
@@ -190,7 +157,6 @@ void AppendNavigationGeometry(
         collisionShapeFound = eventData[P_HANDLED].GetBool();
     }
     if (!collisionShapeFound)
-#endif
     {
         ea::vector<Drawable*> drawables;
         node->FindComponents<Drawable>(drawables, ComponentSearchFlag::SelfDerived);

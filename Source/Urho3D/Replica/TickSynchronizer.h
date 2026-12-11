@@ -7,9 +7,6 @@
 #include "Urho3D/Core/Object.h"
 #include "Urho3D/Replica/NetworkId.h"
 #include "Urho3D/Replica/NetworkTime.h"
-#ifdef URHO3D_PHYSICS
-    #include "Urho3D/Physics/PhysicsWorld.h"
-#endif
 
 #include <EASTL/optional.h>
 
@@ -83,12 +80,6 @@ protected:
     const Params params_;
 
     WeakPtr<Scene> scene_;
-#ifdef URHO3D_PHYSICS
-    WeakPtr<PhysicsWorld> physicsWorld_;
-#endif
-
-    bool wasInterpolated_{};
-
     TickSynchronizer sync_;
     ea::optional<NetworkFrameSync> synchronizedNetworkFrame_;
 };

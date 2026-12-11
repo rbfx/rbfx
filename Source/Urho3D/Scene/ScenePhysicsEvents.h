@@ -3,8 +3,8 @@
 // For a copy, see <https://opensource.org/licenses/MIT> or the accompanying LICENSE file.
 
 /// \file
-/// Events for a physics implementation in a plugin. The engine sends them on the Scene
-/// only if the builtin physics is disabled.
+/// Events for the physics implementation: the builtin physics or a plugin.
+/// The engine sends them on the Scene.
 
 #pragma once
 

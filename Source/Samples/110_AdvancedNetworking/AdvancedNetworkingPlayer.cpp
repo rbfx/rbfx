@@ -8,7 +8,7 @@
 #include <Urho3D/Graphics/Animation.h>
 #include <Urho3D/Graphics/AnimationController.h>
 #include <Urho3D/Physics/KinematicCharacterController.h>
-#include <Urho3D/Replica/PredictedKinematicController.h>
+#include <Urho3D/Physics/PredictedKinematicController.h>
 #include <Urho3D/Replica/ReplicatedTransform.h>
 #include <Urho3D/Resource/ResourceCache.h>
 

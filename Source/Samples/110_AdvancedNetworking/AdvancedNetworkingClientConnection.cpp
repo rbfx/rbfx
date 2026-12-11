@@ -21,7 +21,7 @@
 #include <Urho3D/IO/Log.h>
 #include <Urho3D/IO/MemoryBuffer.h>
 #include <Urho3D/Network/URL.h>
-#include <Urho3D/Replica/PredictedKinematicController.h>
+#include <Urho3D/Physics/PredictedKinematicController.h>
 #include <Urho3D/Replica/ReplicationManager.h>
 #include <Urho3D/Resource/ResourceCache.h>
 

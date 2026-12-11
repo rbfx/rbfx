@@ -20,11 +20,19 @@
 #include "Urho3D/Physics/PhysicsEvents.h"
 #include "Urho3D/Physics/PhysicsUtils.h"
 #include "Urho3D/Physics/PhysicsWorld.h"
+#ifdef URHO3D_NETWORK
+    #include "Urho3D/Physics/PredictedKinematicController.h"
+#endif
 #include "Urho3D/Physics/TriggerAnimator.h"
 #include "Urho3D/Physics/RaycastVehicle.h"
 #include "Urho3D/Physics/RigidBody.h"
 #include "Urho3D/Scene/Scene.h"
 #include "Urho3D/Scene/SceneEvents.h"
+#include "Urho3D/Scene/ScenePhysicsEvents.h"
+#ifdef URHO3D_NAVIGATION
+    #include "Urho3D/Navigation/NavBuildData.h"
+    #include "Urho3D/Navigation/NavigationDefs.h"
+#endif
 
 #include <Bullet/BulletCollision/BroadphaseCollision/btDbvtBroadphase.h>
 #include <Bullet/BulletCollision/CollisionDispatch/btDefaultCollisionConfiguration.h>
@@ -823,12 +831,205 @@ void PhysicsWorld::OnSceneSet(Scene* previousScene, Scene* scene)
         scene_ = GetScene();
         SubscribeToEvent(scene_, E_SCENESUBSYSTEMUPDATE, &PhysicsWorld::HandleSceneSubsystemUpdate);
         SubscribeToEvent(scene_, E_WORLDORIGINUPDATE, &PhysicsWorld::HandleWorldOriginUpdate);
+        SubscribeToEvent(scene_, E_PARTICLEBOUNCE, &PhysicsWorld::HandleParticleBounce);
+#ifdef URHO3D_NAVIGATION
+        SubscribeToEvent(scene_, E_NAVIGATIONGEOMETRYCOLLECT, &PhysicsWorld::HandleNavigationGeometryCollect);
+        SubscribeToEvent(scene_, E_NAVIGATIONGEOMETRYBUILD, &PhysicsWorld::HandleNavigationGeometryBuild);
+#endif
+        SubscribeToEvent(scene_, E_PHYSICSSYNCSETUP, &PhysicsWorld::HandlePhysicsSyncSetup);
+        SubscribeToEvent(scene_, E_PHYSICSSYNCFREQUENCY, &PhysicsWorld::HandlePhysicsSyncFrequency);
+        SubscribeToEvent(scene_, E_PHYSICSSYNCUPDATE, &PhysicsWorld::HandlePhysicsSyncUpdate);
     }
     else
     {
         UnsubscribeFromEvent(E_SCENESUBSYSTEMUPDATE);
         UnsubscribeFromEvent(E_WORLDORIGINUPDATE);
+        UnsubscribeFromEvent(E_PARTICLEBOUNCE);
+#ifdef URHO3D_NAVIGATION
+        UnsubscribeFromEvent(E_NAVIGATIONGEOMETRYCOLLECT);
+        UnsubscribeFromEvent(E_NAVIGATIONGEOMETRYBUILD);
+#endif
+        UnsubscribeFromEvent(E_PHYSICSSYNCSETUP);
+        UnsubscribeFromEvent(E_PHYSICSSYNCFREQUENCY);
+        UnsubscribeFromEvent(E_PHYSICSSYNCUPDATE);
     }
+}
+
+void PhysicsWorld::HandleParticleBounce(StringHash eventType, VariantMap& eventData)
+{
+    using namespace ParticleBounce;
+    // Another PhysicsWorld in the same scene handled the event.
+    if (eventData[P_HANDLED].GetBool())
+        return;
+    auto* node = static_cast<Node*>(eventData[P_NODE].GetPtr());
+    Vector3 pos = eventData[P_POSITION].GetVector3();
+    Vector3 velocity = eventData[P_VELOCITY].GetVector3();
+    const float timeStep = eventData[P_TIMESTEP].GetFloat();
+
+    velocity += GetGravity() * timeStep;
+    PhysicsRaycastResult res;
+    const Vector3 offset = velocity * timeStep;
+
+    const float distance = offset.Length();
+    if (distance > 1e-6f)
+    {
+        Vector3 wp = node->LocalToWorld(pos);
+        const float radius = 0.1f;
+        SphereCast(res, Ray(wp, offset * (1.0f / distance)), radius, distance);
+        if (res.body_)
+        {
+            wp = wp.Lerp(res.position_, 0.99f);
+            pos = node->WorldToLocal(wp);
+            const float bounceScale = (1.0f + eventData[P_BOUNCEFACTOR].GetFloat()) * velocity.DotProduct(res.normal_);
+            velocity -= res.normal_ * bounceScale;
+            const float dampen = eventData[P_DAMPEN].GetFloat();
+            if (dampen > 0.0f)
+                velocity *= (1.0f - dampen);
+        }
+        else
+            pos += offset;
+    }
+
+    eventData[P_POSITION] = pos;
+    eventData[P_VELOCITY] = velocity;
+    eventData[P_HANDLED] = true;
+}
+
+#ifdef URHO3D_NAVIGATION
+
+void PhysicsWorld::HandleNavigationGeometryCollect(StringHash eventType, VariantMap& eventData)
+{
+    using namespace NavigationGeometryCollect;
+    // Another PhysicsWorld in the same scene handled the event.
+    if (eventData[P_HANDLED].GetBool())
+        return;
+    auto* node = static_cast<Node*>(eventData[P_NODE].GetPtr());
+    auto& geometryList = *static_cast<NavigationGeometryInfoVector*>(eventData[P_GEOMETRYLIST].GetVoidPtr());
+    const Matrix3x4 inverseRootTransform = eventData[P_INVERSEROOTTRANSFORM].GetMatrix3x4();
+    const auto areaId = static_cast<unsigned char>(eventData[P_AREAID].GetUInt());
+
+    ea::vector<CollisionShape*> collisionShapes;
+    node->GetComponents<CollisionShape>(collisionShapes);
+
+    for (CollisionShape* shape : collisionShapes)
+    {
+        if (!shape->IsEnabledEffective())
+            continue;
+
+        const ShapeType type = shape->GetShapeType();
+        if ((type == SHAPE_BOX || type == SHAPE_TRIANGLEMESH || type == SHAPE_CONVEXHULL) && shape->GetCollisionShape())
+        {
+            const Matrix3x4 shapeTransform(shape->GetPosition(), shape->GetRotation(), shape->GetSize());
+
+            NavigationGeometryInfo info;
+            info.component_ = shape;
+            info.transform_ = inverseRootTransform * node->GetWorldTransform() * shapeTransform;
+            info.boundingBox_ = shape->GetWorldBoundingBox().Transformed(inverseRootTransform);
+            info.areaId_ = areaId;
+
+            geometryList.push_back(info);
+            eventData[P_HANDLED] = true;
+        }
+    }
+}
+
+void PhysicsWorld::HandleNavigationGeometryBuild(StringHash eventType, VariantMap& eventData)
+{
+    using namespace NavigationGeometryBuild;
+    // The event has no handled flag. Only the first PhysicsWorld appends geometry.
+    if (scene_->GetComponent<PhysicsWorld>() != this)
+        return;
+    auto* shape = dynamic_cast<CollisionShape*>(static_cast<Component*>(eventData[P_COMPONENT].GetPtr()));
+    if (!shape)
+        return;
+
+    auto& build = *static_cast<NavBuildData*>(eventData[P_BUILDDATA].GetVoidPtr());
+    const Matrix3x4 transform = eventData[P_TRANSFORM].GetMatrix3x4();
+    const auto areaId = static_cast<unsigned char>(eventData[P_AREAID].GetUInt());
+    const unsigned destVertexStart = build.vertices_.size();
+
+    switch (shape->GetShapeType())
+    {
+    case SHAPE_TRIANGLEMESH:
+        eventData[P_MODEL] = shape->GetModel();
+        eventData[P_LODLEVEL] = shape->GetLodLevel();
+        break;
+
+    case SHAPE_CONVEXHULL:
+        if (auto* data = static_cast<ConvexData*>(shape->GetGeometryData()))
+        {
+            for (unsigned j = 0; j < data->vertexCount_; ++j)
+                build.vertices_.push_back(transform * data->vertexData_[j]);
+
+            for (unsigned j = 0; j < data->indexCount_; ++j)
+                build.indices_.push_back(data->indexData_[j] + destVertexStart);
+
+            build.areaIds_.insert(build.areaIds_.end(), data->indexCount_ / 3, areaId);
+        }
+        break;
+
+    case SHAPE_BOX:
+    {
+        for (const Vector3& corner : {Vector3(-0.5f, 0.5f, -0.5f), Vector3(0.5f, 0.5f, -0.5f),
+                 Vector3(0.5f, -0.5f, -0.5f), Vector3(-0.5f, -0.5f, -0.5f), Vector3(-0.5f, 0.5f, 0.5f),
+                 Vector3(0.5f, 0.5f, 0.5f), Vector3(0.5f, -0.5f, 0.5f), Vector3(-0.5f, -0.5f, 0.5f)})
+            build.vertices_.push_back(transform * corner);
+
+        const unsigned indices[] = {
+            0, 1, 2, 0, 2, 3, 1, 5, 6, 1, 6, 2, 4, 5, 1, 4, 1, 0, 5, 4, 7, 5, 7, 6,
+            4, 0, 3, 4, 3, 7, 1, 0, 4, 1, 4, 5
+        };
+
+        for (unsigned index : indices)
+            build.indices_.push_back(index + destVertexStart);
+
+        build.areaIds_.insert(build.areaIds_.end(), ea::size(indices) / 3, areaId);
+        break;
+    }
+
+    default:
+        break;
+    }
+}
+
+#endif
+
+void PhysicsWorld::HandlePhysicsSyncSetup(StringHash eventType, VariantMap& eventData)
+{
+    using namespace PhysicsSyncSetup;
+    if (eventData[P_ENABLE].GetBool())
+    {
+        if (!wasInterpolated_)
+            wasInterpolated_ = GetInterpolation();
+        SetManualUpdate(true);
+        if (eventData[P_SERVER].GetBool())
+            SetInterpolation(false);
+    }
+    // A world that replaces a destroyed synchronized world stays untouched.
+    else if (wasInterpolated_)
+    {
+        SetManualUpdate(false);
+        SetInterpolation(*wasInterpolated_);
+        wasInterpolated_ = ea::nullopt;
+    }
+}
+
+void PhysicsWorld::HandlePhysicsSyncFrequency(StringHash eventType, VariantMap& eventData)
+{
+    using namespace PhysicsSyncFrequency;
+    if (wasInterpolated_)
+        eventData[P_FPS] = static_cast<unsigned>(GetFps());
+}
+
+void PhysicsWorld::HandlePhysicsSyncUpdate(StringHash eventType, VariantMap& eventData)
+{
+    using namespace PhysicsSyncUpdate;
+    if (!wasInterpolated_)
+        return;
+
+    const float overtime = GetInterpolation() ? eventData[P_ACCUMULATEDTIME].GetFloat() : 0.0f;
+    const auto& sync = *static_cast<const ea::optional<NetworkFrameSync>*>(eventData[P_SYNC].GetVoidPtr());
+    CustomUpdate(eventData[P_NUMSTEPS].GetUInt(), eventData[P_TIMESTEP].GetFloat(), overtime, sync);
 }
 
 void PhysicsWorld::HandleSceneSubsystemUpdate(StringHash eventType, VariantMap& eventData)
@@ -1160,6 +1361,9 @@ void RegisterPhysicsLibrary(Context* context)
     RaycastVehicleWheel::RegisterObject(context);
     KinematicCharacterController::RegisterObject(context);
     TriggerAnimator::RegisterObject(context);
+#ifdef URHO3D_NETWORK
+    PredictedKinematicController::RegisterObject(context);
+#endif
 }
 
 }
