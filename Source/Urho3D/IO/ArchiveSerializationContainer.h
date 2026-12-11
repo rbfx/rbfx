@@ -83,8 +83,6 @@ template <class T, class TSerializer = Detail::DefaultSerializer>
 void SerializeVectorAsObjects(Archive& archive, const char* name, T& vector, const char* element = "element",
     const TSerializer& serializeValue = TSerializer{})
 {
-    using ValueType = typename T::value_type;
-
     unsigned numElements = vector.size();
     auto block = archive.OpenArrayBlock(name, numElements);
 

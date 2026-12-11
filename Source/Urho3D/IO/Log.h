@@ -17,9 +17,9 @@ namespace Urho3D
 {
 
 #ifdef _WIN32
-static const char* NULL_DEVICE = "NUL";
+inline const char* NULL_DEVICE = "NUL";
 #else
-static const char* NULL_DEVICE = "/dev/null";
+inline const char* NULL_DEVICE = "/dev/null";
 #endif
 
 enum LogLevel
@@ -50,7 +50,7 @@ static const Color LOG_LEVEL_COLORS[] = {
 };
 static_assert(URHO3D_ARRAYSIZE(LOG_LEVEL_COLORS) == MAX_LOGLEVELS, "Inconsistent number of log levels and log colors.");
 
-static const char* logLevelNames[] =
+inline const char* logLevelNames[] =
 {
     "TRACE",
     "DEBUG",

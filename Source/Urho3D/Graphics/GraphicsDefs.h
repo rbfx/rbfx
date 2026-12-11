@@ -118,7 +118,7 @@ extern URHO3D_API const unsigned ELEMENT_TYPESIZES[];
 /// Vertex element definitions for the legacy elements.
 extern URHO3D_API const VertexElement LEGACY_VERTEXELEMENTS[];
 
-static const char* textureFilterModeNames[] = {
+inline const char* textureFilterModeNames[] = {
     "NEAREST",
     "BILINEAR",
     "TRILINEAR",

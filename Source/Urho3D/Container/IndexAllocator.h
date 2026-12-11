@@ -108,7 +108,7 @@ public:
     unsigned GetObjectID() const { return objectId_; }
 
     /// Return upper bound of all used object IDs within family.
-    static const unsigned GetNextFreeObjectID() { return indexAllocator.GetNextFreeIndex(); }
+    static unsigned GetNextFreeObjectID() { return indexAllocator.GetNextFreeIndex(); }
 
     /// Acquire unique object ID. Ignored if unique ID is already acquired.
     void AcquireObjectID()

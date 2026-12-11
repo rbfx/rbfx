@@ -10,7 +10,7 @@
 namespace Urho3D
 {
 
-static const char* DEFAULT_DATE_TIME_FORMAT = "%Y-%m-%d %H:%M:%S";
+inline const char* DEFAULT_DATE_TIME_FORMAT = "%Y-%m-%d %H:%M:%S";
 
 /// Low-resolution operating system timer.
 class URHO3D_API Timer

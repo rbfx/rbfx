@@ -289,7 +289,8 @@ foreach (dep ${PUBLIC_THIRD_PARTY_DEPENDENCIES})
             endforeach()
 
             if(PROCESSED_INCLUDES)
-                target_include_directories(Urho3D PUBLIC ${PROCESSED_INCLUDES})
+                # SYSTEM stops third-party header warnings in targets that use Urho3D.
+                target_include_directories(Urho3D SYSTEM PUBLIC ${PROCESSED_INCLUDES})
             endif()
         endif ()
         get_target_property(VALUE ${dep} INTERFACE_LINK_LIBRARIES)
