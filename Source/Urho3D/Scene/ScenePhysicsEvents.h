@@ -9,16 +9,29 @@
 #pragma once
 
 #include "Urho3D/Core/Object.h"
+#include "Urho3D/Math/Vector3.h"
+#ifdef URHO3D_PARTICLE_GRAPH
+    #include "Urho3D/Particles/Span.h"
+#endif
 
 namespace Urho3D
 {
 
-/// One particle wants to move and bounce. A handler updates the position and the velocity.
+#ifdef URHO3D_PARTICLE_GRAPH
+/// Particles of one bounce node. A handler updates the positions and the velocities in place.
+struct ParticleBounceBatch
+{
+    SparseSpan<Vector3> positions_;  // local, in and out
+    SparseSpan<Vector3> velocities_; // in and out
+    unsigned numParticles_{};
+};
+#endif
+
+/// The particles of one bounce node want to move and bounce. A handler updates the batch.
 URHO3D_EVENT(E_PARTICLEBOUNCE, ParticleBounce)
 {
     URHO3D_PARAM(P_NODE, Node);                 // Node pointer
-    URHO3D_PARAM(P_POSITION, Position);         // Vector3, local, in and out
-    URHO3D_PARAM(P_VELOCITY, Velocity);         // Vector3, in and out
+    URHO3D_PARAM(P_BATCH, Batch);               // ParticleBounceBatch pointer
     URHO3D_PARAM(P_TIMESTEP, TimeStep);         // float
     URHO3D_PARAM(P_BOUNCEFACTOR, BounceFactor); // float
     URHO3D_PARAM(P_DAMPEN, Dampen);             // float

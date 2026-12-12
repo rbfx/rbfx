@@ -307,8 +307,10 @@ private:
     void HandleSceneSubsystemUpdate(StringHash eventType, VariantMap& eventData);
     /// Handle world origin update.
     void HandleWorldOriginUpdate(StringHash eventType, VariantMap& eventData);
+#ifdef URHO3D_PARTICLE_GRAPH
     /// Handle the bounce of a particle.
     void HandleParticleBounce(StringHash eventType, VariantMap& eventData);
+#endif
 #ifdef URHO3D_NAVIGATION
     void HandleNavigationGeometryCollect(StringHash eventType, VariantMap& eventData);
     void HandleNavigationGeometryBuild(StringHash eventType, VariantMap& eventData);

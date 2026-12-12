@@ -490,12 +490,21 @@ TEST_CASE("Particle bounce applies once with two physics worlds")
     using namespace ParticleBounce;
     VariantMap& eventData = scene->GetEventDataMap();
     eventData[P_NODE] = scene->CreateChild();
-    eventData[P_POSITION] = Vector3::ZERO;
-    eventData[P_VELOCITY] = Vector3::ZERO;
+    Vector3 positions[2]{};
+    Vector3 velocities[2]{};
+    unsigned indices[2]{1, 0};
+    ParticleBounceBatch batch{{positions, indices}, {velocities, indices}, 2};
+    eventData[P_BATCH] = static_cast<void*>(&batch);
     eventData[P_TIMESTEP] = 1.0f;
+    eventData[P_BOUNCEFACTOR] = 0.0f;
+    eventData[P_DAMPEN] = 0.0f;
+    eventData[P_HANDLED] = false;
     scene->SendEvent(E_PARTICLEBOUNCE, eventData);
 
     CHECK(eventData[P_HANDLED].GetBool());
-    CHECK(eventData[P_VELOCITY].GetVector3().Equals(physicsWorld->GetGravity()));
+    for (const Vector3& v : velocities)
+        CHECK(v.Equals(physicsWorld->GetGravity()));
+    for (const Vector3& p : positions)
+        CHECK(p.Equals(physicsWorld->GetGravity()));
 }
 #endif
