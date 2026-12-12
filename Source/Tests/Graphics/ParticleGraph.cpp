@@ -14,6 +14,10 @@
 #include <Urho3D/Particles/ParticleGraphEffect.h>
 #include <Urho3D/Particles/All.h>
 #include <Urho3D/Scene/Scene.h>
+#if URHO3D_PHYSICS
+    #include <Urho3D/Physics/PhysicsWorld.h>
+    #include <Urho3D/Scene/ScenePhysicsEvents.h>
+#endif
 #include <EASTL/variant.h>
 
 using namespace Urho3D;
@@ -474,3 +478,33 @@ TEST_CASE("Test Make IntVector2")
     auto attributeSpan = emitter->GetLayer(0)->GetAttributeValues<IntVector2>(0);
     CHECK(attributeSpan[0] == IntVector2(2, 3));
 }
+
+#if URHO3D_PHYSICS
+TEST_CASE("Particle bounce applies once with two physics worlds")
+{
+    auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
+    auto scene = MakeShared<Scene>(context);
+    auto physicsWorld = scene->CreateComponent<PhysicsWorld>();
+    scene->CreateComponent<PhysicsWorld>();
+
+    using namespace ParticleBounce;
+    VariantMap& eventData = scene->GetEventDataMap();
+    eventData[P_NODE] = scene->CreateChild();
+    Vector3 positions[2]{};
+    Vector3 velocities[2]{};
+    unsigned indices[2]{1, 0};
+    ParticleBounceBatch batch{{positions, indices}, {velocities, indices}, 2};
+    eventData[P_BATCH] = static_cast<void*>(&batch);
+    eventData[P_TIMESTEP] = 1.0f;
+    eventData[P_BOUNCEFACTOR] = 0.0f;
+    eventData[P_DAMPEN] = 0.0f;
+    eventData[P_HANDLED] = false;
+    scene->SendEvent(E_PARTICLEBOUNCE, eventData);
+
+    CHECK(eventData[P_HANDLED].GetBool());
+    for (const Vector3& v : velocities)
+        CHECK(v.Equals(physicsWorld->GetGravity()));
+    for (const Vector3& p : positions)
+        CHECK(p.Equals(physicsWorld->GetGravity()));
+}
+#endif
