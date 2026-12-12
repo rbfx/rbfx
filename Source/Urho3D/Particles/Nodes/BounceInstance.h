@@ -26,18 +26,20 @@ public:
         using namespace ParticleBounce;
         auto bounce = static_cast<Bounce*>(GetGraphNode());
         Scene* scene = GetScene();
+        // Nested events use deeper maps, so the keys that do not change stay valid for all particles.
+        VariantMap& eventData = scene->GetEventDataMap();
+        eventData[P_NODE] = GetNode();
+        eventData[P_TIMESTEP] = context.timeStep_;
+        eventData[P_BOUNCEFACTOR] = bounce->GetBounceFactor();
+        eventData[P_DAMPEN] = bounce->GetDampen();
         for (unsigned i = 0; i < numParticles; ++i)
         {
             pin2[i] = pin0[i];
             pin3[i] = pin1[i];
 
-            VariantMap& eventData = scene->GetEventDataMap();
-            eventData[P_NODE] = GetNode();
             eventData[P_POSITION] = pin2[i];
             eventData[P_VELOCITY] = pin3[i];
-            eventData[P_TIMESTEP] = context.timeStep_;
-            eventData[P_BOUNCEFACTOR] = bounce->GetBounceFactor();
-            eventData[P_DAMPEN] = bounce->GetDampen();
+            eventData[P_HANDLED] = false;
             scene->SendEvent(E_PARTICLEBOUNCE, eventData);
 
             if (eventData[P_HANDLED].GetBool())
