@@ -824,7 +824,7 @@ bool RmlUI::IsHovered() const
     if (hover == rmlContext_->GetRootElement())
         return false;
 
-    if (hover->GetAttribute<bool>("mouse-passthrough", false))
+    if (hover->HasAttribute("mouse-passthrough"))
         return false;
 
     return true;
