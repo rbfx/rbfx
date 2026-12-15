@@ -82,6 +82,9 @@ void IKChainSolver::SolveInternal(const Transform& frameOfReference, const IKSol
 {
     const float weight = Clamp(settings.weight_ * settings.weightChain_, 0.0f, 1.0f);
 
+    if (weight < M_LARGE_EPSILON)
+        return;
+
     chain_.Solve(target_->GetWorldPosition(), settings);
 
     if (weight != 1.0f)

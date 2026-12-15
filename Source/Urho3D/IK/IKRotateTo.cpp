@@ -84,6 +84,9 @@ void IKRotateTo::SolveInternal(const Transform& frameOfReference, const IKSolver
 
     const float weight = weight_ * Clamp(settings.weight_ * settings.weightRotateTo_, 0.0f, 1.0f);
 
+    if (weight < M_LARGE_EPSILON)
+        return;
+
     // Store original rotation
     IKNode& firstBone = *chain_.beginNode_;
     IKNode& secondBone = *chain_.endNode_;

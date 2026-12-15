@@ -327,6 +327,9 @@ void IKLegSolver::SolveInternal(const Transform& frameOfReference, const IKSolve
     const float positionWeight = positionWeight_ * solverWeight;
     const float rotationWeight = rotationWeight_ * solverWeight;
 
+    if (positionWeight < M_LARGE_EPSILON && rotationWeight < M_LARGE_EPSILON)
+        return;
+
     // Store original rotation
     IKNode& thighBone = *legChain_.GetBeginNode();
     IKNode& calfBone = *legChain_.GetMiddleNode();

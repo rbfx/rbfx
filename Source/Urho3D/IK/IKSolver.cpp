@@ -109,6 +109,7 @@ void IKSolver::Solve(float timeStep)
     else
         SetOriginalTransforms();
 
+    ValidateSettings();
     for (IKSolverComponent* solver : solvers_)
     {
         URHO3D_ASSERT(solver);
@@ -135,6 +136,19 @@ bool IKSolver::IsChainTreeExpired() const
 
     return ea::any_of(
         solverNodes_.begin(), solverNodes_.end(), [](const IKNodeCache::value_type& entry) { return !entry.first; });
+}
+
+void IKSolver::ValidateSettings()
+{
+    settings_.weight_ = Clamp(settings_.weight_, 0.0f, 1.0f);
+    settings_.weightArm_ = Clamp(settings_.weightArm_, 0.0f, 1.0f);
+    settings_.weightLeg_ = Clamp(settings_.weightLeg_, 0.0f, 1.0f);
+    settings_.weightLimb_ = Clamp(settings_.weightLimb_, 0.0f, 1.0f);
+    settings_.weightSpine_ = Clamp(settings_.weightSpine_, 0.0f, 1.0f);
+    settings_.weightHead_ = Clamp(settings_.weightHead_, 0.0f, 1.0f);
+    settings_.weightChain_ = Clamp(settings_.weightChain_, 0.0f, 1.0f);
+    settings_.weightIdentity_ = Clamp(settings_.weightIdentity_, 0.0f, 1.0f);
+    settings_.weightRotateTo_ = Clamp(settings_.weightRotateTo_, 0.0f, 1.0f);
 }
 
 void IKSolver::RebuildSolvers()

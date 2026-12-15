@@ -194,6 +194,9 @@ void IKHeadSolver::SolveInternal(const Transform& frameOfReference, const IKSolv
 
     const float solverWeight = Clamp(settings.weight_ * settings.weightHead_, 0.0f, 1.0f);
 
+    if (solverWeight < M_LARGE_EPSILON)
+        return;
+
     if (target_ && positionWeight_ > 0.0f && solverWeight > 0.0f)
         SolvePosition(positionWeight_ * solverWeight);
 

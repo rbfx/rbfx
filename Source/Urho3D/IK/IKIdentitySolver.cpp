@@ -86,6 +86,9 @@ void IKIdentitySolver::SolveInternal(const Transform& frameOfReference, const IK
 
     const float weight = Clamp(settings.weight_ * settings.weightIdentity_, 0.0f, 1.0f);
 
+    if (weight < M_LARGE_EPSILON)
+        return;
+
     const Vector3 originalPosition = boneNode_->position_;
     const Quaternion originalRotation = boneNode_->rotation_;
     const Vector3 targetPosition = target_->GetWorldPosition();

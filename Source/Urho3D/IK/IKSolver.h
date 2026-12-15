@@ -67,6 +67,7 @@ private:
     void OnNodeSet(Node* previousNode, Node* currentNode) override;
 
     bool IsChainTreeExpired() const;
+    void ValidateSettings();
     void RebuildSolvers();
     void SetOriginalTransforms();
     void UpdateOriginalTransforms();

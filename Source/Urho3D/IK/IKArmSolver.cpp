@@ -120,6 +120,9 @@ void IKArmSolver::SolveInternal(const Transform& frameOfReference, const IKSolve
     const float positionWeight = positionWeight_ * solverWeight;
     const float rotationWeight = rotationWeight_ * solverWeight;
 
+    if (positionWeight < M_LARGE_EPSILON && rotationWeight < M_LARGE_EPSILON)
+        return;
+
     // Store original rotation
     IKNode& armBone = *chain_.GetBeginNode();
     IKNode& forearmBone = *chain_.GetMiddleNode();

@@ -185,6 +185,9 @@ void IKSpineSolver::SolveInternal(const Transform& frameOfReference, const IKSol
     const float rotationWeight = rotationWeight_ * solverWeight;
     const float twistWeight = twistWeight_ * solverWeight;
 
+    if (positionWeight < M_LARGE_EPSILON && rotationWeight < M_LARGE_EPSILON && twistWeight < M_LARGE_EPSILON)
+        return;
+
     auto& bones = chain_.GetNodes();
     if (bones.size() < 2)
         return;
