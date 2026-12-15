@@ -111,9 +111,13 @@ void IKLimbSolver::EnsureInitialized()
     maxAngle_ = Clamp(maxAngle_, minAngle_, 180.0f);
 }
 
-void IKLimbSolver::SolveInternal(const Transform& frameOfReference, const IKSettings& settings, float timeStep)
+void IKLimbSolver::SolveInternal(const Transform& frameOfReference, const IKSolverSettings& settings, float timeStep)
 {
     EnsureInitialized();
+
+    const float solverWeight = Clamp(settings.weight_ * settings.weightLimb_, 0.0f, 1.0f);
+    const float positionWeight = positionWeight_ * solverWeight;
+    const float rotationWeight = rotationWeight_ * solverWeight;
 
     // Store original rotation
     IKNode& firstBone = *chain_.GetBeginNode();
@@ -131,15 +135,15 @@ void IKLimbSolver::SolveInternal(const Transform& frameOfReference, const IKSett
     chain_.Solve(latestTargetPosition_, originalDirection, currentDirection, minAngle_, maxAngle_);
 
     // Interpolate rotation to apply solver weight
-    firstBone.rotation_ = firstBoneRotation.Slerp(firstBone.rotation_, positionWeight_);
-    secondBone.rotation_ = secondBoneRotation.Slerp(secondBone.rotation_, positionWeight_);
-    thirdBone.rotation_ = thirdBoneRotation.Slerp(thirdBone.rotation_, positionWeight_);
+    firstBone.rotation_ = firstBoneRotation.Slerp(firstBone.rotation_, positionWeight);
+    secondBone.rotation_ = secondBoneRotation.Slerp(secondBone.rotation_, positionWeight);
+    thirdBone.rotation_ = thirdBoneRotation.Slerp(thirdBone.rotation_, positionWeight);
 
     // Apply target rotation if needed
-    if (rotationWeight_ > 0.0f)
+    if (rotationWeight > 0.0f)
     {
         const Quaternion targetRotation = target_->GetWorldRotation() * thirdBone.localOriginalRotation_;
-        thirdBone.rotation_ = thirdBone.rotation_.Slerp(targetRotation, rotationWeight_);
+        thirdBone.rotation_ = thirdBone.rotation_.Slerp(targetRotation, rotationWeight);
     }
 }
 

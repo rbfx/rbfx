@@ -69,6 +69,7 @@ bool IKChainSolver::InitializeNodes(IKNodeCache& nodeCache)
     }
 
     chain_ = ea::move(chain);
+    localPositions_.resize(chain_.GetSegments().size());
     return true;
 }
 
@@ -77,9 +78,38 @@ void IKChainSolver::UpdateChainLengths(const Transform& inverseLocalFrameOfRefer
     chain_.UpdateLengths();
 }
 
-void IKChainSolver::SolveInternal(const Transform& frameOfReference, const IKSettings& settings, float timeStep)
+void IKChainSolver::SolveInternal(const Transform& frameOfReference, const IKSolverSettings& settings, float timeStep)
 {
+    const float weight = Clamp(settings.weight_ * settings.weightChain_, 0.0f, 1.0f);
+
     chain_.Solve(target_->GetWorldPosition(), settings);
+
+    if (weight != 1.0f)
+    {
+        const auto& segments = chain_.GetSegments();
+        const unsigned numSegments = segments.size();
+
+        for (unsigned i = 0; i < numSegments; ++i)
+        {
+            const IKNode& beginNode = *segments[i].beginNode_;
+            const IKNode& endNode = *segments[i].endNode_;
+            localPositions_[i] = beginNode.rotation_.Inverse() * (endNode.position_ - beginNode.position_);
+        }
+
+        for (IKNode* boneNode : chain_.GetNodes())
+        {
+            const Quaternion originalRotation = boneNode->previousRotation_;
+            const Quaternion targetRotation = boneNode->rotation_;
+            boneNode->rotation_ = originalRotation.Slerp(targetRotation, weight);
+        }
+
+        for (unsigned i = 0; i < numSegments; ++i)
+        {
+            const IKNode& beginNode = *segments[i].beginNode_;
+            IKNode& endNode = *segments[i].endNode_;
+            endNode.position_ = beginNode.position_ + beginNode.rotation_ * localPositions_[i];
+        }
+    }
 }
 
 } // namespace Urho3D

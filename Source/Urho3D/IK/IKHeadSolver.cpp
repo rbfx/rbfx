@@ -114,14 +114,14 @@ void IKHeadSolver::EnsureInitialized()
     neckWeight_ = Clamp(neckWeight_, 0.0f, 1.0f);
 }
 
-void IKHeadSolver::SolvePosition()
+void IKHeadSolver::SolvePosition(float weight)
 {
     IKNode& neckBone = *neckSegment_.beginNode_;
     IKNode& headBone = *neckSegment_.endNode_;
 
     const Vector3 targetPosition = target_->GetWorldPosition();
     const Quaternion rotation{headBone.position_ - neckBone.position_, targetPosition - neckBone.position_};
-    const Quaternion scaledRotation = Quaternion::IDENTITY.Slerp(rotation, positionWeight_);
+    const Quaternion scaledRotation = Quaternion::IDENTITY.Slerp(rotation, weight);
 
     neckBone.RotateAround(neckBone.position_, scaledRotation);
     headBone.RotateAround(neckBone.position_, scaledRotation);
@@ -130,31 +130,31 @@ void IKHeadSolver::SolvePosition()
     headBone.MarkRotationDirty();
 }
 
-void IKHeadSolver::SolveRotation()
+void IKHeadSolver::SolveRotation(float weight)
 {
     IKNode& headBone = *neckSegment_.endNode_;
 
     const Quaternion targetRotation = target_->GetWorldRotation() * headBone.localOriginalRotation_;
 
-    headBone.rotation_ = headBone.rotation_.Slerp(targetRotation, rotationWeight_);
+    headBone.rotation_ = headBone.rotation_.Slerp(targetRotation, weight);
 
     headBone.MarkRotationDirty();
 }
 
-void IKHeadSolver::SolveDirection()
+void IKHeadSolver::SolveDirection(float weight)
 {
     IKNode& headBone = *neckSegment_.endNode_;
 
     const Vector3 direction = target_->GetWorldDirection();
     const Quaternion rotation = headChain_.SolveLookTo(direction);
-    const Quaternion scaledRotation = Quaternion::IDENTITY.Slerp(rotation, directionWeight_);
+    const Quaternion scaledRotation = Quaternion::IDENTITY.Slerp(rotation, weight);
 
     headBone.rotation_ = scaledRotation * headBone.rotation_;
 
     headBone.MarkRotationDirty();
 }
 
-void IKHeadSolver::SolveLookAt(const Transform& frameOfReference, const IKSettings& settings)
+void IKHeadSolver::SolveLookAt(const Transform& frameOfReference, const IKSolverSettings& settings, float weight)
 {
     // Store original rotation
     IKNode& neckBone = *neckSegment_.beginNode_;
@@ -184,25 +184,27 @@ void IKHeadSolver::SolveLookAt(const Transform& frameOfReference, const IKSettin
     headBone.MarkRotationDirty();
 
     // Interpolate rotation to apply solver weight
-    neckBone.rotation_ = neckBoneRotation.Slerp(neckBone.rotation_, lookAtWeight_);
-    headBone.rotation_ = headBoneRotation.Slerp(headBone.rotation_, lookAtWeight_);
+    neckBone.rotation_ = neckBoneRotation.Slerp(neckBone.rotation_, weight);
+    headBone.rotation_ = headBoneRotation.Slerp(headBone.rotation_, weight);
 }
 
-void IKHeadSolver::SolveInternal(const Transform& frameOfReference, const IKSettings& settings, float timeStep)
+void IKHeadSolver::SolveInternal(const Transform& frameOfReference, const IKSolverSettings& settings, float timeStep)
 {
     EnsureInitialized();
 
-    if (target_ && positionWeight_ > 0.0f)
-        SolvePosition();
+    const float solverWeight = Clamp(settings.weight_ * settings.weightHead_, 0.0f, 1.0f);
 
-    if (target_ && rotationWeight_ > 0.0f)
-        SolveRotation();
+    if (target_ && positionWeight_ > 0.0f && solverWeight > 0.0f)
+        SolvePosition(positionWeight_ * solverWeight);
 
-    if (target_ && directionWeight_ > 0.0f)
-        SolveDirection();
+    if (target_ && rotationWeight_ > 0.0f && solverWeight > 0.0f)
+        SolveRotation(rotationWeight_ * solverWeight);
 
-    if (lookAtTarget_ && lookAtWeight_ > 0.0f)
-        SolveLookAt(frameOfReference, settings);
+    if (target_ && directionWeight_ > 0.0f && solverWeight > 0.0f)
+        SolveDirection(directionWeight_ * solverWeight);
+
+    if (lookAtTarget_ && lookAtWeight_ > 0.0f && solverWeight > 0.0f)
+        SolveLookAt(frameOfReference, settings, lookAtWeight_ * solverWeight);
 }
 
 Ray IKHeadSolver::GetEyeRay() const

@@ -12,6 +12,7 @@
 namespace Urho3D
 {
 
+struct IKSolverSettings;
 using IKNodeCache = ea::unordered_map<WeakPtr<Node>, IKNode>;
 
 /// Base component for all IK solvers.
@@ -26,7 +27,7 @@ public:
 
     bool Initialize(IKNodeCache& nodeCache);
     void NotifyPositionsReady();
-    void Solve(const IKSettings& settings, float timeStep);
+    void Solve(const IKSolverSettings& settings, float timeStep);
     void UpdateWorldOrigin(const IntVector3& oldOrigin, const IntVector3& newOrigin, const IntVector3& delta);
 
     /// Internal. Marks chain tree as dirty.
@@ -38,7 +39,7 @@ public:
 protected:
     virtual bool InitializeNodes(IKNodeCache& nodeCache) = 0;
     virtual void UpdateChainLengths(const Transform& inverseLocalFrameOfReference) = 0;
-    virtual void SolveInternal(const Transform& frameOfReference, const IKSettings& settings, float timeStep) = 0;
+    virtual void SolveInternal(const Transform& frameOfReference, const IKSolverSettings& settings, float timeStep) = 0;
     virtual void UpdateWorldOriginInternal(const Vector3& delta) {}
 
     void OnNodeSet(Node* previousNode, Node* currentNode) override;

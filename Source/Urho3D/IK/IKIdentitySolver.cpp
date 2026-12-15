@@ -80,12 +80,19 @@ void IKIdentitySolver::UpdateChainLengths(const Transform& inverseLocalFrameOfRe
 {
 }
 
-void IKIdentitySolver::SolveInternal(const Transform& frameOfReference, const IKSettings& settings, float timeStep)
+void IKIdentitySolver::SolveInternal(const Transform& frameOfReference, const IKSolverSettings& settings, float timeStep)
 {
     EnsureInitialized();
 
-    boneNode_->position_ = target_->GetWorldPosition();
-    boneNode_->rotation_ = target_->GetWorldRotation() * rotationOffset_;
+    const float weight = Clamp(settings.weight_ * settings.weightIdentity_, 0.0f, 1.0f);
+
+    const Vector3 originalPosition = boneNode_->position_;
+    const Quaternion originalRotation = boneNode_->rotation_;
+    const Vector3 targetPosition = target_->GetWorldPosition();
+    const Quaternion targetRotation = target_->GetWorldRotation() * rotationOffset_;
+
+    boneNode_->position_ = Lerp(originalPosition, targetPosition, weight);
+    boneNode_->rotation_ = originalRotation.Slerp(targetRotation, weight);
 
     boneNode_->MarkPositionDirty();
     boneNode_->MarkRotationDirty();

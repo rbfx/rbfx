@@ -112,9 +112,13 @@ void IKArmSolver::EnsureInitialized()
     maxElbowAngle_ = Clamp(maxElbowAngle_, 0.0f, 180.0f);
 }
 
-void IKArmSolver::SolveInternal(const Transform& frameOfReference, const IKSettings& settings, float timeStep)
+void IKArmSolver::SolveInternal(const Transform& frameOfReference, const IKSolverSettings& settings, float timeStep)
 {
     EnsureInitialized();
+
+    const float solverWeight = Clamp(settings.weight_ * settings.weightArm_, 0.0f, 1.0f);
+    const float positionWeight = positionWeight_ * solverWeight;
+    const float rotationWeight = rotationWeight_ * solverWeight;
 
     // Store original rotation
     IKNode& armBone = *chain_.GetBeginNode();
@@ -134,15 +138,15 @@ void IKArmSolver::SolveInternal(const Transform& frameOfReference, const IKSetti
     chain_.Solve(handTargetPosition, originalDirection, currentDirection, minElbowAngle_, maxElbowAngle_);
 
     // Interpolate rotation to apply solver weight
-    armBone.rotation_ = armBoneRotation.Slerp(armBone.rotation_, positionWeight_);
-    forearmBone.rotation_ = forearmBoneRotation.Slerp(forearmBone.rotation_, positionWeight_);
-    handBone.rotation_ = handBoneRotation.Slerp(handBone.rotation_, positionWeight_);
+    armBone.rotation_ = armBoneRotation.Slerp(armBone.rotation_, positionWeight);
+    forearmBone.rotation_ = forearmBoneRotation.Slerp(forearmBone.rotation_, positionWeight);
+    handBone.rotation_ = handBoneRotation.Slerp(handBone.rotation_, positionWeight);
 
     // Apply target rotation if needed
-    if (rotationWeight_ > 0.0f)
+    if (rotationWeight > 0.0f)
     {
         const Quaternion targetRotation = target_->GetWorldRotation() * handBone.localOriginalRotation_;
-        handBone.rotation_ = handBone.rotation_.Slerp(targetRotation, rotationWeight_);
+        handBone.rotation_ = handBone.rotation_.Slerp(targetRotation, rotationWeight);
     }
 }
 

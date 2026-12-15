@@ -319,9 +319,13 @@ Vector3 IKLegSolver::CalculateToeToHeel(const Transform& frameOfReference, float
     return SnapToReachablePosition(RecoverFromGroundPenetration(toeToHeel, toeTargetPosition), toeTargetPosition);
 }
 
-void IKLegSolver::SolveInternal(const Transform& frameOfReference, const IKSettings& settings, float timeStep)
+void IKLegSolver::SolveInternal(const Transform& frameOfReference, const IKSolverSettings& settings, float timeStep)
 {
     EnsureInitialized();
+
+    const float solverWeight = Clamp(settings.weight_ * settings.weightLeg_, 0.0f, 1.0f);
+    const float positionWeight = positionWeight_ * solverWeight;
+    const float rotationWeight = rotationWeight_ * solverWeight;
 
     // Store original rotation
     IKNode& thighBone = *legChain_.GetBeginNode();
@@ -347,16 +351,16 @@ void IKLegSolver::SolveInternal(const Transform& frameOfReference, const IKSetti
     RotateFoot(toeToHeel, footRotation);
 
     // Interpolate rotation to apply solver weight
-    thighBone.rotation_ = thighBoneRotation.Slerp(thighBone.rotation_, positionWeight_);
-    calfBone.rotation_ = calfBoneRotation.Slerp(calfBone.rotation_, positionWeight_);
-    heelBone.rotation_ = heelBoneRotation.Slerp(heelBone.rotation_, positionWeight_);
-    toeBone.rotation_ = toeBoneRotation.Slerp(toeBone.rotation_, positionWeight_);
+    thighBone.rotation_ = thighBoneRotation.Slerp(thighBone.rotation_, positionWeight);
+    calfBone.rotation_ = calfBoneRotation.Slerp(calfBone.rotation_, positionWeight);
+    heelBone.rotation_ = heelBoneRotation.Slerp(heelBone.rotation_, positionWeight);
+    toeBone.rotation_ = toeBoneRotation.Slerp(toeBone.rotation_, positionWeight);
 
     // Apply target rotation if needed
-    if (rotationWeight_ > 0.0f)
+    if (rotationWeight > 0.0f)
     {
         const Quaternion targetRotation = target_->GetWorldRotation() * toeBone.localOriginalRotation_;
-        toeBone.rotation_ = toeBone.rotation_.Slerp(targetRotation, rotationWeight_);
+        toeBone.rotation_ = toeBone.rotation_.Slerp(targetRotation, rotationWeight);
     }
 }
 

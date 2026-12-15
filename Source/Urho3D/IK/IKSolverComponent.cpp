@@ -92,7 +92,7 @@ void IKSolverComponent::NotifyPositionsReady()
     UpdateChainLengths(localFrameOfReference.Inverse());
 }
 
-void IKSolverComponent::Solve(const IKSettings& settings, float timeStep)
+void IKSolverComponent::Solve(const IKSolverSettings& settings, float timeStep)
 {
     for (const auto& [node, solverNode] : solverNodes_)
     {

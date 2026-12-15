@@ -71,7 +71,7 @@ void IKStickTargets::UpdateChainLengths(const Transform& inverseLocalFrameOfRefe
 {
 }
 
-void IKStickTargets::SolveInternal(const Transform& frameOfReference, const IKSettings& settings, float timeStep)
+void IKStickTargets::SolveInternal(const Transform& frameOfReference, const IKSolverSettings& settings, float timeStep)
 {
     CollectDesiredWorldTransforms();
     ApplyWorldMovement(timeStep);

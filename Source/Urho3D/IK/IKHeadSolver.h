@@ -55,16 +55,16 @@ protected:
     /// @{
     bool InitializeNodes(IKNodeCache& nodeCache) override;
     void UpdateChainLengths(const Transform& inverseLocalFrameOfReference) override;
-    void SolveInternal(const Transform& frameOfReference, const IKSettings& settings, float timeStep) override;
+    void SolveInternal(const Transform& frameOfReference, const IKSolverSettings& settings, float timeStep) override;
     /// @}
 
 private:
     void EnsureInitialized();
 
-    void SolvePosition();
-    void SolveRotation();
-    void SolveDirection();
-    void SolveLookAt(const Transform& frameOfReference, const IKSettings& settings);
+    void SolvePosition(float weight);
+    void SolveRotation(float weight);
+    void SolveDirection(float weight);
+    void SolveLookAt(const Transform& frameOfReference, const IKSolverSettings& settings, float weight);
 
     Ray GetEyeRay() const;
 

@@ -78,9 +78,11 @@ void IKRotateTo::EnsureInitialized()
     weight_ = Clamp(weight_, 0.0f, 1.0f);
 }
 
-void IKRotateTo::SolveInternal(const Transform& frameOfReference, const IKSettings& settings, float timeStep)
+void IKRotateTo::SolveInternal(const Transform& frameOfReference, const IKSolverSettings& settings, float timeStep)
 {
     EnsureInitialized();
+
+    const float weight = weight_ * Clamp(settings.weight_ * settings.weightRotateTo_, 0.0f, 1.0f);
 
     // Store original rotation
     IKNode& firstBone = *chain_.beginNode_;
@@ -101,8 +103,8 @@ void IKRotateTo::SolveInternal(const Transform& frameOfReference, const IKSettin
     secondBone.RotateAround(pos0, rotation);
 
     // Interpolate rotation to apply solver weight
-    firstBone.rotation_ = firstBoneRotation.Slerp(firstBone.rotation_, weight_);
-    secondBone.rotation_ = secondBoneRotation.Slerp(secondBone.rotation_, weight_);
+    firstBone.rotation_ = firstBoneRotation.Slerp(firstBone.rotation_, weight);
+    secondBone.rotation_ = secondBoneRotation.Slerp(secondBone.rotation_, weight);
 }
 
 } // namespace Urho3D

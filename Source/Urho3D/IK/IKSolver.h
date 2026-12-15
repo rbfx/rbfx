@@ -11,6 +11,24 @@
 namespace Urho3D
 {
 
+struct IKSolverSettings : public IKSettings
+{
+    /// Global IK weight.
+    float weight_{1.0f};
+
+    /// Per-component-type IK weight
+    /// @{
+    float weightArm_{1.0f};
+    float weightLeg_{1.0f};
+    float weightLimb_{1.0f};
+    float weightSpine_{1.0f};
+    float weightHead_{1.0f};
+    float weightChain_{1.0f};
+    float weightIdentity_{1.0f};
+    float weightRotateTo_{1.0f};
+    /// @}
+};
+
 class URHO3D_API IKSolver : public LogicComponent
 {
     URHO3D_OBJECT(IKSolver, LogicComponent);
@@ -56,7 +74,7 @@ private:
 
     bool solveWhenPaused_{};
     bool solveFromOriginal_{true};
-    IKSettings settings_;
+    IKSolverSettings settings_;
 
     bool solversDirty_{};
 

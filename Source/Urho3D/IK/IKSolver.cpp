@@ -38,6 +38,16 @@ void IKSolver::RegisterObject(Context* context)
     URHO3D_ATTRIBUTE("Solve when Paused", bool, solveWhenPaused_, false, AM_DEFAULT);
     URHO3D_ATTRIBUTE("Solve from Original", bool, solveFromOriginal_, true, AM_DEFAULT);
     URHO3D_ATTRIBUTE("Continuous Rotation", bool, settings_.continuousRotations_, false, AM_DEFAULT);
+
+    URHO3D_ATTRIBUTE("Weight", float, settings_.weight_, 1.0f, AM_DEFAULT);
+    URHO3D_ATTRIBUTE("Weight: Arm", float, settings_.weightArm_, 1.0f, AM_DEFAULT);
+    URHO3D_ATTRIBUTE("Weight: Leg", float, settings_.weightLeg_, 1.0f, AM_DEFAULT);
+    URHO3D_ATTRIBUTE("Weight: Limb", float, settings_.weightLimb_, 1.0f, AM_DEFAULT);
+    URHO3D_ATTRIBUTE("Weight: Spine", float, settings_.weightSpine_, 1.0f, AM_DEFAULT);
+    URHO3D_ATTRIBUTE("Weight: Head", float, settings_.weightHead_, 1.0f, AM_DEFAULT);
+    URHO3D_ATTRIBUTE("Weight: Chain", float, settings_.weightChain_, 1.0f, AM_DEFAULT);
+    URHO3D_ATTRIBUTE("Weight: Identity", float, settings_.weightIdentity_, 1.0f, AM_DEFAULT);
+    URHO3D_ATTRIBUTE("Weight: Rotate To", float, settings_.weightRotateTo_, 1.0f, AM_DEFAULT);
 }
 
 void IKSolver::OnNodeSet(Node* previousNode, Node* currentNode)

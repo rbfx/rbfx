@@ -50,7 +50,7 @@ protected:
     /// @{
     bool InitializeNodes(IKNodeCache& nodeCache) override;
     void UpdateChainLengths(const Transform& inverseLocalFrameOfReference) override;
-    void SolveInternal(const Transform& frameOfReference, const IKSettings& settings, float timeStep) override;
+    void SolveInternal(const Transform& frameOfReference, const IKSolverSettings& settings, float timeStep) override;
     /// @}
 
 private:
