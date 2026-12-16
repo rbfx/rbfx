@@ -185,7 +185,7 @@ cmake_dependent_option(URHO3D_FILEWATCHER        "Watch filesystem for resource 
 option                (URHO3D_HASH_DEBUG         "Enable StringHash name debugging"                      ${URHO3D_ENABLE_ALL}                                    )
 option                (URHO3D_MONOLITHIC_HEADER  "Create Urho3DAll.h which includes all engine headers." OFF                                                     )
 cmake_dependent_option(URHO3D_MINIDUMPS          "Enable writing minidumps on crash"                     ${URHO3D_ENABLE_ALL} "MSVC;NOT UWP"                  OFF)
-cmake_dependent_option(URHO3D_PLUGINS            "Enable plugins"                                        ${URHO3D_ENABLE_ALL} "NOT EMSCRIPTEN;NOT UWP"               OFF)
+cmake_dependent_option(URHO3D_PLUGINS            "Enable plugins"                                        ${URHO3D_ENABLE_ALL} "NOT UWP"               OFF)
 option                (URHO3D_THREADING          "Enable multithreading"                                 ${URHO3D_ENABLE_ALL}                                    )
 option                (URHO3D_WEBP               "WebP support enabled"                                  ${URHO3D_ENABLE_ALL}                                    )
 cmake_dependent_option(URHO3D_TESTING            "Enable unit tests"                                     OFF                  "NOT EMSCRIPTEN;NOT MOBILE;NOT UWP"    OFF)
@@ -229,10 +229,6 @@ elseif (URHO3D_TOOLS OR URHO3D_EDITOR)
 endif ()
 
 if (EMSCRIPTEN)
-    if (BUILD_SHARED_LIBS)
-        set (BUILD_SHARED_LIBS OFF)
-        message(WARNING "Shared builds unsupported when compiling with emscripten")     # For now.
-    endif ()
     if (NOT URHO3D_PACKAGING)
         # Web builds do not function without data packaging.
         set (URHO3D_PACKAGING ON)
