@@ -280,6 +280,9 @@ WorkQueue::~WorkQueue()
 #ifdef URHO3D_THREADING
     if (taskScheduler_)
     {
+        // Run the remaining tasks first: a pool task that is not complete asserts in its destructor.
+        taskScheduler_->WaitforAll();
+        taskScheduler_->RunPinnedTasks();
         taskScheduler_->ShutdownNow();
         taskScheduler_ = nullptr;
     }
