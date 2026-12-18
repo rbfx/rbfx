@@ -27,11 +27,9 @@
 #include "Urho3D/Navigation/NavigationUtils.h"
 #include "Urho3D/Navigation/Obstacle.h"
 #include "Urho3D/Navigation/OffMeshConnection.h"
-#ifdef URHO3D_PHYSICS
-#include "Urho3D/Physics/CollisionShape.h"
-#endif
 #include "Urho3D/Scene/Scene.h"
 #include "Urho3D/Scene/SceneEvents.h"
+#include "Urho3D/Scene/ScenePhysicsEvents.h"
 
 #include <cfloat>
 #include <Detour/DetourCommon.h>
@@ -1165,76 +1163,25 @@ void NavigationMesh::CollectTileGeometry(NavBuildData& build, const Matrix3x4& r
                 continue;
             }
 
-#ifdef URHO3D_PHYSICS
-            auto* shape = dynamic_cast<CollisionShape*>(geometryInfo.component_);
-            if (shape)
+            Scene* scene = geometryInfo.component_->GetScene();
+            if (scene && !dynamic_cast<Drawable*>(geometryInfo.component_))
             {
-                switch (shape->GetShapeType())
+                using namespace NavigationGeometryBuild;
+                VariantMap& eventData = scene->GetEventDataMap();
+                eventData[P_COMPONENT] = geometryInfo.component_;
+                eventData[P_BUILDDATA] = static_cast<void*>(&build);
+                eventData[P_TRANSFORM] = transform;
+                eventData[P_AREAID] = static_cast<unsigned>(geometryInfo.areaId_);
+                scene->SendEvent(E_NAVIGATIONGEOMETRYBUILD, eventData);
+
+                if (auto* model = static_cast<Model*>(eventData[P_MODEL].GetPtr()))
                 {
-                case SHAPE_TRIANGLEMESH:
-                    {
-                        Model* model = shape->GetModel();
-                        if (!model)
-                            continue;
-
-                        unsigned lodLevel = shape->GetLodLevel();
-                        for (unsigned j = 0; j < model->GetNumGeometries(); ++j)
-                            AddTriMeshGeometry(build, model->GetGeometry(j, lodLevel), transform, geometryInfo.areaId_);
-                    }
-                    break;
-
-                case SHAPE_CONVEXHULL:
-                    {
-                        auto* data = static_cast<ConvexData*>(shape->GetGeometryData());
-                        if (!data)
-                            continue;
-
-                        unsigned numVertices = data->vertexCount_;
-                        unsigned numIndices = data->indexCount_;
-                        unsigned destVertexStart = build.vertices_.size();
-
-                        for (unsigned j = 0; j < numVertices; ++j)
-                            build.vertices_.push_back(transform * data->vertexData_[j]);
-
-                        for (unsigned j = 0; j < numIndices; ++j)
-                            build.indices_.push_back(data->indexData_[j] + destVertexStart);
-
-                        build.areaIds_.insert(build.areaIds_.end(), numIndices / 3, geometryInfo.areaId_);
-                    }
-                    break;
-
-                case SHAPE_BOX:
-                    {
-                        unsigned destVertexStart = build.vertices_.size();
-
-                        build.vertices_.push_back(transform * Vector3(-0.5f, 0.5f, -0.5f));
-                        build.vertices_.push_back(transform * Vector3(0.5f, 0.5f, -0.5f));
-                        build.vertices_.push_back(transform * Vector3(0.5f, -0.5f, -0.5f));
-                        build.vertices_.push_back(transform * Vector3(-0.5f, -0.5f, -0.5f));
-                        build.vertices_.push_back(transform * Vector3(-0.5f, 0.5f, 0.5f));
-                        build.vertices_.push_back(transform * Vector3(0.5f, 0.5f, 0.5f));
-                        build.vertices_.push_back(transform * Vector3(0.5f, -0.5f, 0.5f));
-                        build.vertices_.push_back(transform * Vector3(-0.5f, -0.5f, 0.5f));
-
-                        const unsigned indices[] = {
-                            0, 1, 2, 0, 2, 3, 1, 5, 6, 1, 6, 2, 4, 5, 1, 4, 1, 0, 5, 4, 7, 5, 7, 6,
-                            4, 0, 3, 4, 3, 7, 1, 0, 4, 1, 4, 5
-                        };
-
-                        for (unsigned index : indices)
-                            build.indices_.push_back(index + destVertexStart);
-
-                        build.areaIds_.insert(build.areaIds_.end(), ea::size(indices) / 3, geometryInfo.areaId_);
-                    }
-                    break;
-
-                default:
-                    break;
+                    const unsigned lodLevel = eventData[P_LODLEVEL].GetUInt();
+                    for (unsigned j = 0; j < model->GetNumGeometries(); ++j)
+                        AddTriMeshGeometry(build, model->GetGeometry(j, lodLevel), transform, geometryInfo.areaId_);
                 }
-
                 continue;
             }
-#endif
             auto* drawable = dynamic_cast<Drawable*>(geometryInfo.component_);
             if (drawable)
             {

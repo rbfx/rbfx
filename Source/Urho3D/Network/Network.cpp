@@ -20,7 +20,6 @@
 #include "Urho3D/Replica/FilteredByDistance.h"
 #include "Urho3D/Replica/FilteredByOwner.h"
 #include "Urho3D/Replica/NetworkObject.h"
-#include "Urho3D/Replica/PredictedKinematicController.h"
 #include "Urho3D/Replica/ReplicatedAnimation.h"
 #include "Urho3D/Replica/ReplicatedParent.h"
 #include "Urho3D/Replica/ReplicatedTransform.h"
@@ -170,9 +169,6 @@ void RegisterNetworkLibrary(Context* context)
     TrackedAnimatedModel::RegisterObject(context);
     FilteredByDistance::RegisterObject(context);
     FilteredByOwner::RegisterObject(context);
-#ifdef URHO3D_PHYSICS
-    PredictedKinematicController::RegisterObject(context);
-#endif
 
     DataChannelConnection::RegisterObject(context);
     DataChannelServer::RegisterObject(context);

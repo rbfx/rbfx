@@ -8,11 +8,9 @@
 
 #include "Urho3D/Core/CoreEvents.h"
 #include "Urho3D/IO/Log.h"
-#ifdef URHO3D_PHYSICS
-#include "Urho3D/Physics/PhysicsEvents.h"
 #include "Urho3D/Scene/Scene.h"
 #include "Urho3D/Scene/SceneEvents.h"
-#endif
+#include "Urho3D/Scene/ScenePhysicsEvents.h"
 
 namespace Urho3D
 {
@@ -94,9 +92,6 @@ SceneUpdateSynchronizer::SceneUpdateSynchronizer(Scene* scene, const Params& par
     , params_(params)
     , sync_(params_.networkFrequency_, params_.isServer_)
     , scene_(scene)
-#ifdef URHO3D_PHYSICS
-    , physicsWorld_(scene->GetComponent<PhysicsWorld>())
-#endif
 {
     sync_.SetFollowerFrequency(params_.networkFrequency_);
 
@@ -106,18 +101,13 @@ SceneUpdateSynchronizer::SceneUpdateSynchronizer(Scene* scene, const Params& par
         SubscribeToEvent(E_UPDATE, &SceneUpdateSynchronizer::UpdateSceneOnServer);
     }
 
-#ifdef URHO3D_PHYSICS
-    if (physicsWorld_)
-    {
-        physicsWorld_->SetManualUpdate(true);
+    using namespace PhysicsSyncSetup;
+    VariantMap& eventData = scene->GetEventDataMap();
+    eventData[P_ENABLE] = true;
+    eventData[P_SERVER] = params_.isServer_;
+    scene->SendEvent(E_PHYSICSSYNCSETUP, eventData);
 
-        wasInterpolated_ = physicsWorld_->GetInterpolation();
-        if (params_.isServer_)
-            physicsWorld_->SetInterpolation(false);
-
-        SubscribeToEvent(scene, E_SCENESUBSYSTEMUPDATE, &SceneUpdateSynchronizer::UpdatePhysics);
-    }
-#endif
+    SubscribeToEvent(scene, E_SCENESUBSYSTEMUPDATE, &SceneUpdateSynchronizer::UpdatePhysics);
 }
 
 SceneUpdateSynchronizer::~SceneUpdateSynchronizer()
@@ -125,13 +115,13 @@ SceneUpdateSynchronizer::~SceneUpdateSynchronizer()
     if (scene_)
         scene_->SetManualUpdate(false);
 
-#ifdef URHO3D_PHYSICS
-    if (physicsWorld_)
+    if (scene_)
     {
-        physicsWorld_->SetManualUpdate(false);
-        physicsWorld_->SetInterpolation(wasInterpolated_);
+        using namespace PhysicsSyncSetup;
+        VariantMap& eventData = scene_->GetEventDataMap();
+        eventData[P_ENABLE] = false;
+        scene_->SendEvent(E_PHYSICSSYNCSETUP, eventData);
     }
-#endif
 }
 
 void SceneUpdateSynchronizer::Synchronize(NetworkFrame networkFrame, float overtime)
@@ -151,10 +141,14 @@ void SceneUpdateSynchronizer::Update(float timeStep)
 
 void SceneUpdateSynchronizer::UpdateFollowerFrequency()
 {
-#ifdef URHO3D_PHYSICS
-    if (physicsWorld_)
-        sync_.SetFollowerFrequency(physicsWorld_->GetFps());
-#endif
+    if (scene_)
+    {
+        using namespace PhysicsSyncFrequency;
+        VariantMap& eventData = scene_->GetEventDataMap();
+        scene_->SendEvent(E_PHYSICSSYNCFREQUENCY, eventData);
+        if (const unsigned fps = eventData[P_FPS].GetUInt())
+            sync_.SetFollowerFrequency(fps);
+    }
 }
 
 void SceneUpdateSynchronizer::UpdateSceneOnServer()
@@ -170,16 +164,17 @@ void SceneUpdateSynchronizer::UpdateSceneOnServer()
 
 void SceneUpdateSynchronizer::UpdatePhysics()
 {
-#ifdef URHO3D_PHYSICS
-    if (physicsWorld_)
+    if (scene_)
     {
-        const float fixedTimeStep = 1.0f / sync_.GetFollowerFrequency();
-        const float overtime = physicsWorld_->GetInterpolation() ? sync_.GetFollowerAccumulatedTime() : 0.0f;
-        physicsWorld_->CustomUpdate(
-            sync_.GetPendingFollowerTicks(), fixedTimeStep, overtime, synchronizedNetworkFrame_);
+        using namespace PhysicsSyncUpdate;
+        VariantMap& eventData = scene_->GetEventDataMap();
+        eventData[P_NUMSTEPS] = sync_.GetPendingFollowerTicks();
+        eventData[P_TIMESTEP] = 1.0f / sync_.GetFollowerFrequency();
+        eventData[P_ACCUMULATEDTIME] = sync_.GetFollowerAccumulatedTime();
+        eventData[P_SYNC] = static_cast<void*>(&synchronizedNetworkFrame_);
+        scene_->SendEvent(E_PHYSICSSYNCUPDATE, eventData);
         synchronizedNetworkFrame_ = ea::nullopt;
     }
-#endif
 }
 
 }

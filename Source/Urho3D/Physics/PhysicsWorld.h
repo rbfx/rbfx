@@ -307,6 +307,18 @@ private:
     void HandleSceneSubsystemUpdate(StringHash eventType, VariantMap& eventData);
     /// Handle world origin update.
     void HandleWorldOriginUpdate(StringHash eventType, VariantMap& eventData);
+#ifdef URHO3D_PARTICLE_GRAPH
+    /// Handle the bounce of a particle.
+    void HandleParticleBounce(StringHash eventType, VariantMap& eventData);
+#endif
+#ifdef URHO3D_NAVIGATION
+    void HandleNavigationGeometryCollect(StringHash eventType, VariantMap& eventData);
+    void HandleNavigationGeometryBuild(StringHash eventType, VariantMap& eventData);
+#endif
+    /// Handle the events of the network synchronization.
+    void HandlePhysicsSyncSetup(StringHash eventType, VariantMap& eventData);
+    void HandlePhysicsSyncFrequency(StringHash eventType, VariantMap& eventData);
+    void HandlePhysicsSyncUpdate(StringHash eventType, VariantMap& eventData);
     /// Trigger before physics update, before any of simulation steps.
     void PreUpdate(float timeStep);
     /// Trigger after physics update, after all of simulation steps.
@@ -369,6 +381,8 @@ private:
     bool updateEnabled_{true};
     /// Whether update is invoked manually.
     bool manualUpdate_{};
+    /// Interpolation flag before network synchronization. Set only while synchronized.
+    ea::optional<bool> wasInterpolated_;
     /// Interpolation flag.
     bool interpolation_{true};
     /// Use internal edge utility flag.
