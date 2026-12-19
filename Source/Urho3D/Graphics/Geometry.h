@@ -16,6 +16,7 @@ namespace Urho3D
 {
 
 class IndexBuffer;
+class Matrix3x4;
 class Ray;
 class VertexBuffer;
 
@@ -108,6 +109,9 @@ public:
     /// Return raw vertex and index data for CPU operations, or null pointers if not available. Will return data of the first vertex buffer if override data not set.
     void GetRawDataShared(ea::shared_array<unsigned char>& vertexData, unsigned& vertexSize, ea::shared_array<unsigned char>& indexData,
         unsigned& indexSize, const ea::vector<VertexElement>*& elements) const;
+    /// Append the transformed positions and the triangle indices of the draw range. Requires raw data to be set.
+    /// Do nothing if the positions are not the first vertex element or if there is no index data.
+    void AppendTriangles(const Matrix3x4& transform, ea::vector<Vector3>& vertices, ea::vector<int>& indicesOut) const;
     /// Return ray hit distance or infinity if no hit. Requires raw data to be set. Optionally return hit normal and hit uv coordinates at intersect point.
     float GetHitDistance(const Ray& ray, Vector3* outNormal = nullptr, Vector2* outUV = nullptr) const;
     /// Return whether or not the ray is inside geometry.

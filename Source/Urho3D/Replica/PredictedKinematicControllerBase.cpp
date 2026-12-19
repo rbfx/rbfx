@@ -4,48 +4,41 @@
 
 #include "Urho3D/Precompiled.h"
 
-#include "Urho3D/Replica/PredictedKinematicController.h"
+#include "Urho3D/Replica/PredictedKinematicControllerBase.h"
 
-#ifdef URHO3D_PHYSICS
-    #include "Urho3D/Core/Context.h"
-    #include "Urho3D/Core/CoreEvents.h"
-    #include "Urho3D/Network/NetworkEvents.h"
-    #include "Urho3D/Physics/KinematicCharacterController.h"
-    #include "Urho3D/Physics/PhysicsEvents.h"
-    #include "Urho3D/Physics/PhysicsWorld.h"
-    #include "Urho3D/Replica/NetworkSettingsConsts.h"
-    #include "Urho3D/Replica/ReplicatedTransform.h"
-    #include "Urho3D/Scene/Node.h"
-    #include "Urho3D/Scene/Scene.h"
+#include "Urho3D/Core/Context.h"
+#include "Urho3D/Core/CoreEvents.h"
+#include "Urho3D/Network/NetworkEvents.h"
+#include "Urho3D/Physics/PhysicsEvents.h"
+#include "Urho3D/Physics/PhysicsWorldBase.h"
+#include "Urho3D/Replica/NetworkSettingsConsts.h"
+#include "Urho3D/Replica/ReplicatedTransform.h"
+#include "Urho3D/Scene/Node.h"
+#include "Urho3D/Scene/Scene.h"
 
 namespace Urho3D
 {
 
-PredictedKinematicController::PredictedKinematicController(Context* context)
+PredictedKinematicControllerBase::PredictedKinematicControllerBase(Context* context)
     : BaseFeedbackBehavior<PredictedKinematicControllerFrame>(context, CallbackMask)
 {
 }
 
-PredictedKinematicController::~PredictedKinematicController()
+PredictedKinematicControllerBase::~PredictedKinematicControllerBase()
 {
 }
 
-void PredictedKinematicController::RegisterObject(Context* context)
-{
-    context->AddFactoryReflection<PredictedKinematicController>(Category_Network);
-}
-
-void PredictedKinematicController::SetWalkVelocity(const Vector3& velocity)
+void PredictedKinematicControllerBase::SetWalkVelocity(const Vector3& velocity)
 {
     client_.currentFrameData_.walkVelocity_ = velocity;
 }
 
-void PredictedKinematicController::SetJump()
+void PredictedKinematicControllerBase::SetJump()
 {
     client_.currentFrameData_.needJump_ = true;
 }
 
-void PredictedKinematicController::InitializeStandalone()
+void PredictedKinematicControllerBase::InitializeStandalone()
 {
     InitializeCommon();
     if (!IsConnectedToStandaloneComponents())
@@ -53,14 +46,16 @@ void PredictedKinematicController::InitializeStandalone()
 
     BaseClassName::InitializeStandalone();
 
-    SubscribeToEvent(physicsWorld_, E_PHYSICSPRESTEP, [this]
+    SubscribeToEvent(GetScene(), E_PHYSICSPRESTEP, [this](VariantMap& eventData)
     {
+        if (eventData[PhysicsPreStep::P_WORLD].GetPtr() != physicsWorld_)
+            return;
         UpdateEffectiveVelocity(physicsStepTime_);
         ApplyActionsOnClient();
     });
 }
 
-void PredictedKinematicController::InitializeOnServer()
+void PredictedKinematicControllerBase::InitializeOnServer()
 {
     InitializeCommon();
     if (!IsConnectedToComponents())
@@ -69,7 +64,7 @@ void PredictedKinematicController::InitializeOnServer()
     BaseClassName::InitializeOnServer();
 }
 
-void PredictedKinematicController::InitializeFromSnapshot(NetworkFrame frame, Deserializer& src, bool isOwned)
+void PredictedKinematicControllerBase::InitializeFromSnapshot(NetworkFrame frame, Deserializer& src, bool isOwned)
 {
     InitializeCommon();
     if (!IsConnectedToComponents())
@@ -81,18 +76,20 @@ void PredictedKinematicController::InitializeFromSnapshot(NetworkFrame frame, De
     {
         replicatedTransform_->SetPositionTrackOnly(true);
 
-        SubscribeToEvent(physicsWorld_, E_PHYSICSPRESTEP, [this](VariantMap& eventData)
+        SubscribeToEvent(GetScene(), E_PHYSICSPRESTEP, [this](VariantMap& eventData)
         {
+            if (eventData[PhysicsPreStep::P_WORLD].GetPtr() != physicsWorld_)
+                return;
             const Variant& networkFrame = eventData[PhysicsPreStep::P_NETWORKFRAME];
             if (!networkFrame.IsEmpty())
                 OnPhysicsSynchronizedOnClient(static_cast<NetworkFrame>(networkFrame.GetInt64()));
         });
     }
     else
-        kinematicController_->SetGravity(Vector3::ZERO);
+        DisableGravity();
 }
 
-void PredictedKinematicController::InterpolateState(
+void PredictedKinematicControllerBase::InterpolateState(
     float replicaTimeStep, float inputTimeStep, const NetworkTime& replicaTime, const NetworkTime& inputTime)
 {
     if (!IsConnectedToComponents())
@@ -111,17 +108,17 @@ void PredictedKinematicController::InterpolateState(
     }
 }
 
-void PredictedKinematicController::InitializeCommon()
+void PredictedKinematicControllerBase::InitializeCommon()
 {
     UnsubscribeFromEvent(E_PHYSICSPRESTEP);
 
     replicatedTransform_ = node_->GetDerivedComponent<ReplicatedTransform>();
-    kinematicController_ = node_->GetDerivedComponent<KinematicCharacterController>();
+    kinematicController_ = FindCharacterController(node_);
 
     Scene* scene = node_->GetScene();
     previousPosition_ = scene->ToAbsoluteWorldPosition(node_->GetWorldPosition());
 
-    physicsWorld_ = scene->GetComponent<PhysicsWorld>();
+    physicsWorld_ = scene->GetDerivedComponent<PhysicsWorldBase>();
     physicsStepTime_ = physicsWorld_ ? 1.0f / physicsWorld_->GetFps() : 0.0f;
 
     NetworkObject* networkObject = GetNetworkObject();
@@ -129,7 +126,7 @@ void PredictedKinematicController::InitializeCommon()
     networkStepTime_ = 1.0f / replicationManager->GetUpdateFrequency();
 }
 
-void PredictedKinematicController::OnSceneSet(Scene* previousScene, Scene* scene)
+void PredictedKinematicControllerBase::OnSceneSet(Scene* previousScene, Scene* scene)
 {
     BaseClassName::OnSceneSet(previousScene, scene);
 
@@ -138,7 +135,7 @@ void PredictedKinematicController::OnSceneSet(Scene* previousScene, Scene* scene
         UnsubscribeFromEvent(E_PHYSICSPRESTEP);
 }
 
-void PredictedKinematicController::OnServerFrameBegin(NetworkFrame serverFrame)
+void PredictedKinematicControllerBase::OnServerFrameBegin(NetworkFrame serverFrame)
 {
     if (!GetScene() || !IsConnectedToComponents())
         return;
@@ -148,7 +145,7 @@ void PredictedKinematicController::OnServerFrameBegin(NetworkFrame serverFrame)
     BaseClassName::OnServerFrameBegin(serverFrame);
 }
 
-void PredictedKinematicController::OnPhysicsSynchronizedOnClient(NetworkFrame frame)
+void PredictedKinematicControllerBase::OnPhysicsSynchronizedOnClient(NetworkFrame frame)
 {
     if (!GetScene() || !IsConnectedToComponents())
         return;
@@ -156,7 +153,7 @@ void PredictedKinematicController::OnPhysicsSynchronizedOnClient(NetworkFrame fr
     CheckAndCorrectController(frame);
 
     client_.currentFrameData_.startPosition_ =
-        GetScene()->ToAbsoluteWorldPosition(kinematicController_->GetRawPosition());
+        GetScene()->ToAbsoluteWorldPosition(GetRawPosition());
     client_.currentFrameData_.rotation_ = node_->GetWorldRotation();
     CreateFrameOnClient(frame, client_.currentFrameData_);
 
@@ -164,15 +161,15 @@ void PredictedKinematicController::OnPhysicsSynchronizedOnClient(NetworkFrame fr
     UpdateEffectiveVelocity(networkStepTime_);
 }
 
-void PredictedKinematicController::ApplyActionsOnClient()
+void PredictedKinematicControllerBase::ApplyActionsOnClient()
 {
-    kinematicController_->SetWalkIncrement(client_.currentFrameData_.walkVelocity_ * physicsStepTime_);
-    if (client_.currentFrameData_.needJump_ && kinematicController_->OnGround())
-        kinematicController_->Jump();
+    SetWalkIncrement(client_.currentFrameData_.walkVelocity_ * physicsStepTime_);
+    if (client_.currentFrameData_.needJump_ && IsOnGround())
+        Jump();
     client_.currentFrameData_.needJump_ = false;
 }
 
-void PredictedKinematicController::UpdateEffectiveVelocity(float timeStep)
+void PredictedKinematicControllerBase::UpdateEffectiveVelocity(float timeStep)
 {
     Scene* scene = GetScene();
     if (!scene)
@@ -183,7 +180,7 @@ void PredictedKinematicController::UpdateEffectiveVelocity(float timeStep)
     previousPosition_ = currentPosition;
 }
 
-void PredictedKinematicController::CheckAndCorrectController(NetworkFrame frame)
+void PredictedKinematicControllerBase::CheckAndCorrectController(NetworkFrame frame)
 {
     // Skip if not ready
     const auto latestConfirmedFrame = replicatedTransform_->GetLatestFrame();
@@ -208,7 +205,7 @@ void PredictedKinematicController::CheckAndCorrectController(NetworkFrame frame)
     client_.latestConfirmedFrame_ = *latestConfirmedFrame;
 }
 
-bool PredictedKinematicController::AdjustConfirmedFrame(
+bool PredictedKinematicControllerBase::AdjustConfirmedFrame(
     NetworkFrame confirmedFrame, const PredictedKinematicControllerFrame& nextInput)
 {
     const float movementThreshold = replicatedTransform_->GetMovementThreshold();
@@ -220,24 +217,24 @@ bool PredictedKinematicController::AdjustConfirmedFrame(
     const Vector3 offset = (confirmedPosition->value_ - nextInput.startPosition_).Cast<Vector3>();
     if (!offset.Equals(Vector3::ZERO, movementThreshold))
     {
-        kinematicController_->AdjustRawPosition(offset, smoothingConstant);
+        AdjustRawPosition(offset, smoothingConstant);
         return true;
     }
     return false;
 }
 
-void PredictedKinematicController::ApplyPayload(const PredictedKinematicControllerFrame& payload)
+void PredictedKinematicControllerBase::ApplyPayload(const PredictedKinematicControllerFrame& payload)
 {
     if (!IsConnectedToComponents())
         return;
 
     node_->SetWorldRotation(payload.rotation_);
-    kinematicController_->SetWalkIncrement(payload.walkVelocity_ * physicsStepTime_);
-    if (payload.needJump_ && kinematicController_->OnGround())
-        kinematicController_->Jump();
+    SetWalkIncrement(payload.walkVelocity_ * physicsStepTime_);
+    if (payload.needJump_ && IsOnGround())
+        Jump();
 }
 
-void PredictedKinematicController::WritePayload(
+void PredictedKinematicControllerBase::WritePayload(
     const PredictedKinematicControllerFrame& payload, Serializer& dest) const
 {
     dest.WriteVector3(payload.walkVelocity_);
@@ -245,7 +242,7 @@ void PredictedKinematicController::WritePayload(
     dest.WriteQuaternion(payload.rotation_);
 }
 
-void PredictedKinematicController::ReadPayload(PredictedKinematicControllerFrame& payload, Deserializer& src) const
+void PredictedKinematicControllerBase::ReadPayload(PredictedKinematicControllerFrame& payload, Deserializer& src) const
 {
     payload.walkVelocity_ = src.ReadVector3();
     payload.needJump_ = src.ReadBool();
@@ -253,4 +250,3 @@ void PredictedKinematicController::ReadPayload(PredictedKinematicControllerFrame
 }
 
 } // namespace Urho3D
-#endif

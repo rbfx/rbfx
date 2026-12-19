@@ -23,6 +23,7 @@ namespace Urho3D
 class Geometry;
 class NavArea;
 class Navigable;
+class PhysicsWorldBase;
 
 struct FindPathData;
 struct NavBuildData;
@@ -372,7 +373,7 @@ protected:
 
     /// Get geometry data within a bounding box.
     static void CollectTileGeometry(NavBuildData& build, const Matrix3x4& rootTransform,
-        const NavigationGeometryInfoVector& geometryList, const BoundingBox& box);
+        const PhysicsWorldBase* physicsWorld, const NavigationGeometryInfoVector& geometryList, const BoundingBox& box);
     /// Add a triangle mesh to the geometry data.
     static void AddTriMeshGeometry(
         NavBuildData& build, Geometry* geometry, const Matrix3x4& transform, unsigned char areaId);

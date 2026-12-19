@@ -5,17 +5,14 @@
 #pragma once
 
 #include "Urho3D/Particles/Nodes/ApplyForce.h"
-#if URHO3D_PHYSICS
-#include "Urho3D/Physics/PhysicsWorld.h"
-#endif
-#include "Urho3D/Scene/Node.h"
 #include "Urho3D/Math/Ray.h"
+#include "Urho3D/Physics/PhysicsWorldBase.h"
+#include "Urho3D/Scene/Node.h"
 #include "Urho3D/Scene/Scene.h"
 
 namespace Urho3D
 {
 class ParticleGraphSystem;
-class PhysicsWorld;
 
 namespace ParticleGraphNodes
 {
@@ -24,29 +21,26 @@ class BounceInstance final : public Bounce::InstanceBase
 {
 public:
     void RayCastAndBounce(
-        const UpdateContext& context, Node* node, PhysicsWorld* physics, Vector3& pos, Vector3& velocity);
+        const UpdateContext& context, Node* node, PhysicsWorldBase* physics, Vector3& pos, Vector3& velocity);
 
     void operator()(const UpdateContext& context, unsigned numParticles, const SparseSpan<Vector3>& pin0,
         const SparseSpan<Vector3>& pin1, const SparseSpan<Vector3>& pin2, const SparseSpan<Vector3>& pin3)
     {
-#if URHO3D_PHYSICS
         auto node = GetNode();
-        auto physics = GetScene()->GetComponent<PhysicsWorld>();
+        auto physics = GetScene()->GetDerivedComponent<PhysicsWorldBase>();
         for (unsigned i = 0; i < numParticles; ++i)
         {
             pin2[i] = pin0[i];
             pin3[i] = pin1[i];
             RayCastAndBounce(context, node, physics, pin2[i], pin3[i]);
         }
-#endif
     }
 };
 
 inline void BounceInstance::RayCastAndBounce(
-    const UpdateContext& context, Node* node, PhysicsWorld* physics, Vector3& pos,
+    const UpdateContext& context, Node* node, PhysicsWorldBase* physics, Vector3& pos,
     Vector3& velocity)
 {
-#if URHO3D_PHYSICS
     if (physics)
     {
         auto bounce = static_cast<Bounce*>(GetGraphNode());
@@ -80,7 +74,6 @@ inline void BounceInstance::RayCastAndBounce(
         }
         return;
     }
-#endif
     pos += velocity * context.timeStep_;
 }
 

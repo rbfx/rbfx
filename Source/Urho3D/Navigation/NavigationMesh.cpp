@@ -27,9 +27,7 @@
 #include "Urho3D/Navigation/NavigationUtils.h"
 #include "Urho3D/Navigation/Obstacle.h"
 #include "Urho3D/Navigation/OffMeshConnection.h"
-#ifdef URHO3D_PHYSICS
-#include "Urho3D/Physics/CollisionShape.h"
-#endif
+#include "Urho3D/Physics/PhysicsWorldBase.h"
 #include "Urho3D/Scene/Scene.h"
 #include "Urho3D/Scene/SceneEvents.h"
 
@@ -1130,7 +1128,7 @@ void NavigationMesh::CollectGeometries(NavigationGeometryInfoVector& geometryLis
 }
 
 void NavigationMesh::CollectTileGeometry(NavBuildData& build, const Matrix3x4& rootTransform,
-    const NavigationGeometryInfoVector& geometryList, const BoundingBox& box)
+    const PhysicsWorldBase* physicsWorld, const NavigationGeometryInfoVector& geometryList, const BoundingBox& box)
 {
     const Matrix3x4 inverse = rootTransform.Inverse();
 
@@ -1165,76 +1163,15 @@ void NavigationMesh::CollectTileGeometry(NavBuildData& build, const Matrix3x4& r
                 continue;
             }
 
-#ifdef URHO3D_PHYSICS
-            auto* shape = dynamic_cast<CollisionShape*>(geometryInfo.component_);
-            if (shape)
+            const unsigned indexStart = build.indices_.size();
+            if (physicsWorld && physicsWorld->BuildNavigationGeometry(
+                geometryInfo.component_, transform, build.vertices_, build.indices_))
             {
-                switch (shape->GetShapeType())
-                {
-                case SHAPE_TRIANGLEMESH:
-                    {
-                        Model* model = shape->GetModel();
-                        if (!model)
-                            continue;
-
-                        unsigned lodLevel = shape->GetLodLevel();
-                        for (unsigned j = 0; j < model->GetNumGeometries(); ++j)
-                            AddTriMeshGeometry(build, model->GetGeometry(j, lodLevel), transform, geometryInfo.areaId_);
-                    }
-                    break;
-
-                case SHAPE_CONVEXHULL:
-                    {
-                        auto* data = static_cast<ConvexData*>(shape->GetGeometryData());
-                        if (!data)
-                            continue;
-
-                        unsigned numVertices = data->vertexCount_;
-                        unsigned numIndices = data->indexCount_;
-                        unsigned destVertexStart = build.vertices_.size();
-
-                        for (unsigned j = 0; j < numVertices; ++j)
-                            build.vertices_.push_back(transform * data->vertexData_[j]);
-
-                        for (unsigned j = 0; j < numIndices; ++j)
-                            build.indices_.push_back(data->indexData_[j] + destVertexStart);
-
-                        build.areaIds_.insert(build.areaIds_.end(), numIndices / 3, geometryInfo.areaId_);
-                    }
-                    break;
-
-                case SHAPE_BOX:
-                    {
-                        unsigned destVertexStart = build.vertices_.size();
-
-                        build.vertices_.push_back(transform * Vector3(-0.5f, 0.5f, -0.5f));
-                        build.vertices_.push_back(transform * Vector3(0.5f, 0.5f, -0.5f));
-                        build.vertices_.push_back(transform * Vector3(0.5f, -0.5f, -0.5f));
-                        build.vertices_.push_back(transform * Vector3(-0.5f, -0.5f, -0.5f));
-                        build.vertices_.push_back(transform * Vector3(-0.5f, 0.5f, 0.5f));
-                        build.vertices_.push_back(transform * Vector3(0.5f, 0.5f, 0.5f));
-                        build.vertices_.push_back(transform * Vector3(0.5f, -0.5f, 0.5f));
-                        build.vertices_.push_back(transform * Vector3(-0.5f, -0.5f, 0.5f));
-
-                        const unsigned indices[] = {
-                            0, 1, 2, 0, 2, 3, 1, 5, 6, 1, 6, 2, 4, 5, 1, 4, 1, 0, 5, 4, 7, 5, 7, 6,
-                            4, 0, 3, 4, 3, 7, 1, 0, 4, 1, 4, 5
-                        };
-
-                        for (unsigned index : indices)
-                            build.indices_.push_back(index + destVertexStart);
-
-                        build.areaIds_.insert(build.areaIds_.end(), ea::size(indices) / 3, geometryInfo.areaId_);
-                    }
-                    break;
-
-                default:
-                    break;
-                }
-
+                build.areaIds_.insert(
+                    build.areaIds_.end(), (build.indices_.size() - indexStart) / 3, geometryInfo.areaId_);
                 continue;
             }
-#endif
+
             auto* drawable = dynamic_cast<Drawable*>(geometryInfo.component_);
             if (drawable)
             {
@@ -1256,57 +1193,9 @@ void NavigationMesh::AddTriMeshGeometry(
     if (!geometry)
         return;
 
-    const unsigned char* vertexData;
-    const unsigned char* indexData;
-    unsigned vertexSize;
-    unsigned indexSize;
-    const ea::vector<VertexElement>* elements;
-
-    geometry->GetRawData(vertexData, vertexSize, indexData, indexSize, elements);
-    if (!vertexData || !indexData || !elements || VertexBuffer::GetElementOffset(*elements, TYPE_VECTOR3, SEM_POSITION) != 0)
-        return;
-
-    unsigned srcIndexStart = geometry->GetIndexStart();
-    unsigned srcIndexCount = geometry->GetIndexCount();
-    unsigned srcVertexStart = geometry->GetVertexStart();
-    unsigned srcVertexCount = geometry->GetVertexCount();
-
-    if (!srcIndexCount)
-        return;
-
-    unsigned destVertexStart = build.vertices_.size();
-
-    for (unsigned k = srcVertexStart; k < srcVertexStart + srcVertexCount; ++k)
-    {
-        Vector3 vertex = transform * *((const Vector3*)(&vertexData[k * vertexSize]));
-        build.vertices_.push_back(vertex);
-    }
-
-    // Copy remapped indices
-    if (indexSize == sizeof(unsigned short))
-    {
-        const unsigned short* indices = ((const unsigned short*)indexData) + srcIndexStart;
-        const unsigned short* indicesEnd = indices + srcIndexCount;
-
-        while (indices < indicesEnd)
-        {
-            build.indices_.push_back(*indices - srcVertexStart + destVertexStart);
-            ++indices;
-        }
-    }
-    else
-    {
-        const unsigned* indices = ((const unsigned*)indexData) + srcIndexStart;
-        const unsigned* indicesEnd = indices + srcIndexCount;
-
-        while (indices < indicesEnd)
-        {
-            build.indices_.push_back(*indices - srcVertexStart + destVertexStart);
-            ++indices;
-        }
-    }
-
-    build.areaIds_.insert(build.areaIds_.end(), srcIndexCount / 3, areaId);
+    const unsigned indexStart = build.indices_.size();
+    geometry->AppendTriangles(transform, build.vertices_, build.indices_);
+    build.areaIds_.insert(build.areaIds_.end(), (build.indices_.size() - indexStart) / 3, areaId);
 }
 
 bool NavigationMesh::ReadTile(Deserializer& source, bool silent)
@@ -1400,7 +1289,9 @@ void NavigationMesh::InitializeBuildData(
     rcVcopy(cfg.bmin, &build.collectGeometryBoundingBox_.min_.x_);
     rcVcopy(cfg.bmax, &build.collectGeometryBoundingBox_.max_.x_);
 
-    CollectTileGeometry(build, node_->GetWorldTransform(), geometryList, build.collectGeometryBoundingBox_);
+    Scene* scene = GetScene();
+    const PhysicsWorldBase* physicsWorld = scene ? scene->GetDerivedComponent<PhysicsWorldBase>() : nullptr;
+    CollectTileGeometry(build, node_->GetWorldTransform(), physicsWorld, geometryList, build.collectGeometryBoundingBox_);
 }
 
 bool NavigationMesh::BuildCompactHeightField(NavBuildData& build)
