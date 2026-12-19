@@ -14,7 +14,7 @@
 #include <Urho3D/Physics/RigidBody.h>
 #include <Urho3D/Replica/ClientInputStatistics.h>
 #include <Urho3D/Replica/BehaviorNetworkObject.h>
-#include <Urho3D/Replica/PredictedKinematicController.h>
+#include <Urho3D/Physics/PredictedKinematicController.h>
 #include <Urho3D/Replica/ReplicatedTransform.h>
 #include <Urho3D/Scene/PrefabResource.h>
 

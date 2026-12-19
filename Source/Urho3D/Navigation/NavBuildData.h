@@ -98,7 +98,7 @@ struct URHO3D_API NavBuildData : public NonCopyable
     /// Vertices from geometries.
     ea::vector<Vector3> vertices_;
     /// Triangle indices from geometries.
-    ea::vector<int> indices_;
+    ea::vector<unsigned> indices_;
     /// Triangle area IDs.
     ea::vector<unsigned char> areaIds_;
     /// Offmesh connection vertices.

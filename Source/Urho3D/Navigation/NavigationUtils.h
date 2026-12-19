@@ -20,6 +20,7 @@ namespace Urho3D
 class NavArea;
 class Node;
 class OffMeshConnection;
+class PhysicsWorldBase;
 
 DetourAllocation ReadDetourBuffer(Deserializer& source);
 void WriteDetourBuffer(Serializer& dest, const DetourAllocation& buffer);
@@ -42,11 +43,11 @@ URHO3D_API unsigned CalculateMaxTiles(const BoundingBox& boundingBox, int tileSi
 /// Deduce area ID when applicable for walkable triangles.
 /// @see rcMarkWalkableTriangles
 URHO3D_API void DeduceAreaIds(
-    float walkableSlopeAngle, const float* vertices, const int* triangles, int numTriangles, unsigned char* areas);
+    float walkableSlopeAngle, const float* vertices, const unsigned* triangles, int numTriangles, unsigned char* areas);
 
 /// Append Node geometry to geometry list.
 URHO3D_API void AppendNavigationGeometry(NavigationGeometryInfoVector& geometryList, Node* node,
-    const Matrix3x4& inverseRootTransform, unsigned char areaId);
+    const Matrix3x4& inverseRootTransform, unsigned char areaId, const PhysicsWorldBase* physicsWorld);
 
 /// Append off-mesh connection to geometry list.
 URHO3D_API void AppendOffMessConnection(NavigationGeometryInfoVector& geometryList,

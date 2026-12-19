@@ -59,10 +59,18 @@ endif ()
 if (URHO3D_NETWORK)
     define_engine_source_files (Network)
     define_engine_source_files (Replica)
+else ()
+    # The physics headers use the network frame types.
+    list (APPEND HEADER_FILES Replica/NetworkId.h)
+    install (FILES Replica/NetworkId.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/Urho3D/Replica)
 endif ()
 
 if (URHO3D_PHYSICS)
     define_engine_source_files (Physics)
+else ()
+    # The common physics interface, types and events are available for the physics plugins.
+    list (APPEND HEADER_FILES Physics/PhysicsDefs.h Physics/PhysicsEvents.h Physics/PhysicsWorldBase.h)
+    install (FILES Physics/PhysicsDefs.h Physics/PhysicsEvents.h Physics/PhysicsWorldBase.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/Urho3D/Physics)
 endif ()
 
 if (URHO3D_URHO2D)

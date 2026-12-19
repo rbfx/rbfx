@@ -5,8 +5,9 @@
 
 #include "Urho3D/Precompiled.h"
 
-#include "Urho3D/Core/Context.h"
 #include "Urho3D/Graphics/Geometry.h"
+
+#include "Urho3D/Core/Context.h"
 #include "Urho3D/Graphics/GraphicsEvents.h"
 #include "Urho3D/Graphics/IndexBuffer.h"
 #include "Urho3D/Graphics/VertexBuffer.h"
@@ -14,8 +15,6 @@
 #include "Urho3D/Math/Ray.h"
 
 #include "Urho3D/DebugNew.h"
-#include "Urho3D/Graphics/Geometry.h"
-
 
 namespace Urho3D
 {
@@ -294,6 +293,45 @@ void Geometry::GetRawDataShared(ea::shared_array<unsigned char>& vertexData, uns
         {
             indexData = nullptr;
             indexSize = 0;
+        }
+    }
+}
+
+void Geometry::GetShapeData(ea::vector<Vector3>& vertices, ea::vector<unsigned>& indices) const
+{
+    const unsigned char* vertexData{};
+    const unsigned char* indexData{};
+    unsigned vertexSize{};
+    unsigned indexSize{};
+    const ea::vector<VertexElement>* elements{};
+
+    GetRawData(vertexData, vertexSize, indexData, indexSize, elements);
+    if (!vertexData || !indexData || !elements || VertexBuffer::GetElementOffset(*elements, TYPE_VECTOR3, SEM_POSITION) != 0)
+        return;
+
+    if (indexCount_ == 0)
+        return;
+
+    for (unsigned i = vertexStart_; i < vertexStart_ + vertexCount_; ++i)
+    {
+        Vector3 position;
+        std::memcpy(&position, &vertexData[i * vertexSize], sizeof(position));
+        vertices.push_back(position);
+    }
+
+    for (unsigned i = indexStart_; i < indexStart_ + indexCount_; ++i)
+    {
+        if (indexSize == sizeof(unsigned short))
+        {
+            unsigned short index{};
+            std::memcpy(&index, &indexData[i * indexSize], sizeof(index));
+            indices.push_back(index - vertexStart_);
+        }
+        else
+        {
+            unsigned index{};
+            std::memcpy(&index, &indexData[i * indexSize], sizeof(index));
+            indices.push_back(index - vertexStart_);
         }
     }
 }

@@ -23,6 +23,7 @@ namespace Urho3D
 class Geometry;
 class NavArea;
 class Navigable;
+class PhysicsWorldBase;
 
 struct FindPathData;
 struct NavBuildData;
@@ -315,6 +316,9 @@ private:
     bool ReadTile(Deserializer& source, bool silent);
     /// Handle world origin update.
     void HandleWorldOriginUpdate(VariantMap& eventData);
+    /// Visit nodes and collect navigable geometry.
+    void CollectGeometries(NavigationGeometryInfoVector& geometryList, Navigable* navigable, Node* node,
+        ea::hash_set<Node*>& processedNodes, bool recursive, const PhysicsWorldBase* physicsWorld);
 
 protected:
     using TileBuilderFunction = bool(*)(NavBuildData& build);
@@ -355,9 +359,6 @@ protected:
 
     /// Collect geometry from under Navigable components.
     void CollectGeometries(NavigationGeometryInfoVector& geometryList);
-    /// Visit nodes and collect navigable geometry.
-    void CollectGeometries(NavigationGeometryInfoVector& geometryList, Navigable* navigable, Node* node,
-        ea::hash_set<Node*>& processedNodes, bool recursive);
 
     /// Initialize navigation build data from component configuration.
     void InitializeBuildData(
@@ -372,7 +373,7 @@ protected:
 
     /// Get geometry data within a bounding box.
     static void CollectTileGeometry(NavBuildData& build, const Matrix3x4& rootTransform,
-        const NavigationGeometryInfoVector& geometryList, const BoundingBox& box);
+        const PhysicsWorldBase* physicsWorld, const NavigationGeometryInfoVector& geometryList, const BoundingBox& box);
     /// Add a triangle mesh to the geometry data.
     static void AddTriMeshGeometry(
         NavBuildData& build, Geometry* geometry, const Matrix3x4& transform, unsigned char areaId);

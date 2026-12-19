@@ -7,13 +7,11 @@
 
 #include "Urho3D/Core/Context.h"
 #include "Urho3D/Core/StringUtils.h"
+#include "Urho3D/Physics/PhysicsWorldBase.h"
 #include "Urho3D/Resource/JSONValue.h"
 #include "Urho3D/Scene/Component.h"
 #include "Urho3D/Scene/Scene.h"
 #include "Urho3D/Scene/SceneEvents.h"
-#ifdef URHO3D_PHYSICS
-#include "Urho3D/Physics/PhysicsWorld.h"
-#endif
 #ifdef URHO3D_PHYSICS2D
 #include "Urho3D/Physics2D/PhysicsWorld2D.h"
 #endif
@@ -186,9 +184,7 @@ Component* Component::GetFixedUpdateSource()
 
     if (scene)
     {
-#ifdef URHO3D_PHYSICS
-        ret = scene->GetComponent<PhysicsWorld>();
-#endif
+        ret = scene->GetDerivedComponent<PhysicsWorldBase>();
 #ifdef URHO3D_PHYSICS2D
         if (!ret)
             ret = scene->GetComponent<PhysicsWorld2D>();
