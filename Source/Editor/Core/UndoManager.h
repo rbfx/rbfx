@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "../EditorApi.h"
+
 #include <Urho3D/Core/Exception.h>
 #include <Urho3D/Core/Object.h>
 #include <Urho3D/Core/Timer.h>
@@ -55,7 +57,7 @@ public:
 };
 
 /// Base class for action wrappers.
-class BaseEditorActionWrapper : public EditorAction
+class URHO3D_EDITOR_API BaseEditorActionWrapper : public EditorAction
 {
 public:
     explicit BaseEditorActionWrapper(SharedPtr<EditorAction> action);

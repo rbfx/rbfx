@@ -33,6 +33,10 @@ public:
     virtual bool IsExecutable() const { return false; }
     /// Return whether suspend/resume is supported by this plugin.
     virtual bool IsSuspendSupported() const { return true; }
+    /// Return whether the plugin can be unloaded and loaded again during hot-reload.
+    /// A plugin without reload support loads once. It stays loaded until PluginManager is destroyed.
+    /// Other plugins continue to reload. Do not use types of reloadable plugins from such a plugin.
+    virtual bool IsReloadSupported() const { return true; }
     /// Return default object category for the plugin.
     virtual ea::string GetDefaultCategory() const { return Category_User; }
 

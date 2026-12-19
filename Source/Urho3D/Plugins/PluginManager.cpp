@@ -75,12 +75,36 @@ static bool clearTemporaryDirectories = true;
 static unsigned temporaryDirectoryRevision = 0;
 /// @}
 
+/// Return the program directory, then the directories in EP_PLUGIN_PATHS.
+/// Relative paths are relative to the program directory, the same as EP_RESOURCE_PREFIX_PATHS.
+StringVector GetPluginDirectories(Context* context, const ea::string& programDir)
+{
+    StringVector result{programDir};
+    if (auto engine = context->GetSubsystem<Engine>())
+    {
+        const StringVector paths = engine->GetParameter(EP_PLUGIN_PATHS).GetString().split(';');
+        for (const ea::string& dir : GetAbsolutePaths(paths, programDir, true))
+        {
+            if (!result.contains(dir))
+                result.push_back(dir);
+        }
+    }
+    return result;
+}
+
+/// Return whether the plugin stays loaded during hot-reload. All plugins unload when PluginManager is destroyed.
+bool IsKeptOnReload(const PluginInstance& plugin)
+{
+    const Plugin* application = plugin.GetPlugin();
+    return application && !application->IsReloadSupported() && !plugin.IsUnloading();
+}
+
 } // namespace
 
-PluginStack::PluginStack(PluginManager* manager, const StringVector& plugins, const ea::string& binaryDirectory,
+PluginStack::PluginStack(PluginManager* manager, const StringVector& plugins, const StringVector& binaryDirectories,
     const ea::string& temporaryDirectory, unsigned version)
     : Object(manager->GetContext())
-    , binaryDirectory_(AddTrailingSlash(binaryDirectory))
+    , binaryDirectories_(binaryDirectories)
     , temporaryDirectory_(AddTrailingSlash(temporaryDirectory))
     , version_(version)
 {
@@ -117,19 +141,6 @@ void PluginStack::CopyBinariesToTemporaryDirectory()
 
     auto fs = GetSubsystem<FileSystem>();
 
-    StringVector binaries;
-    fs->ScanDir(binaries, binaryDirectory_, Format("*{}", DYN_LIB_SUFFIX), SCAN_FILES);
-#if URHO3D_SCRIPT_RUNTIME && !_WIN32
-    // Include managed assemblies (DLLs) for non-Windows platforms with script runtime enabled.
-    // Line above implicitly includes C# assembles on windows platforms, because DYN_LIB_SUFFIX is ".dll" on Windows.
-    {
-        StringVector managed;
-        fs->ScanDir(managed, binaryDirectory_, "*.dll", SCAN_FILES);
-        binaries.insert(binaries.end(), managed.begin(), managed.end());
-    }
-#endif
-    RemoveUnwantedBinaries(binaries);
-
     if (!fs->CreateDirsRecursive(temporaryDirectory_))
     {
         URHO3D_LOGERROR("Failed to create directory '{}' for plugin hot-reloading", temporaryDirectory_);
@@ -137,28 +148,50 @@ void PluginStack::CopyBinariesToTemporaryDirectory()
     }
 
     unsigned numFilesCopied = 0;
-    for (const ea::string& relativeFileName : binaries)
+    StringVector copiedBinaries;
+    for (const ea::string& binaryDirectory : binaryDirectories_)
     {
-        if (!fs->Copy(binaryDirectory_ + relativeFileName, temporaryDirectory_ + relativeFileName))
+        StringVector binaries;
+        fs->ScanDir(binaries, binaryDirectory, Format("*{}", DYN_LIB_SUFFIX), SCAN_FILES);
+#if URHO3D_SCRIPT_RUNTIME && !_WIN32
+        // Include managed assemblies (DLLs) for non-Windows platforms with script runtime enabled.
+        // Line above implicitly includes C# assembles on windows platforms, because DYN_LIB_SUFFIX is ".dll" on Windows.
         {
-            URHO3D_LOGERROR("Failed to copy '{}' from binary directory '{}' to temporary directory '{}'",
-                relativeFileName, binaryDirectory_, temporaryDirectory_);
-            continue;
+            StringVector managed;
+            fs->ScanDir(managed, binaryDirectory, "*.dll", SCAN_FILES);
+            binaries.insert(binaries.end(), managed.begin(), managed.end());
         }
-        ++numFilesCopied;
+#endif
+        RemoveUnwantedBinaries(binaries);
 
-        const ea::string relativePdbFileName = ReplaceExtension(relativeFileName, ".pdb");
-        if (fs->FileExists(binaryDirectory_ + relativePdbFileName))
+        for (const ea::string& relativeFileName : binaries)
         {
-            if (!fs->Copy(binaryDirectory_ + relativePdbFileName,
-                    DynamicLibraryPluginInstance::GetTemporaryPdbName(temporaryDirectory_ + relativePdbFileName)))
+            // The first directory wins on a name clash.
+            if (copiedBinaries.contains(relativeFileName))
+                continue;
+            copiedBinaries.push_back(relativeFileName);
+
+            if (!fs->Copy(binaryDirectory + relativeFileName, temporaryDirectory_ + relativeFileName))
             {
                 URHO3D_LOGERROR("Failed to copy '{}' from binary directory '{}' to temporary directory '{}'",
-                    relativePdbFileName, binaryDirectory_, temporaryDirectory_);
+                    relativeFileName, binaryDirectory, temporaryDirectory_);
                 continue;
             }
-
             ++numFilesCopied;
+
+            const ea::string relativePdbFileName = ReplaceExtension(relativeFileName, ".pdb");
+            if (fs->FileExists(binaryDirectory + relativePdbFileName))
+            {
+                if (!fs->Copy(binaryDirectory + relativePdbFileName,
+                        DynamicLibraryPluginInstance::GetTemporaryPdbName(temporaryDirectory_ + relativePdbFileName)))
+                {
+                    URHO3D_LOGERROR("Failed to copy '{}' from binary directory '{}' to temporary directory '{}'",
+                        relativePdbFileName, binaryDirectory, temporaryDirectory_);
+                    continue;
+                }
+
+                ++numFilesCopied;
+            }
         }
     }
 
@@ -169,7 +202,8 @@ void PluginStack::LoadPlugins()
 {
     for (const PluginInfo& info : applications_)
     {
-        if (info.plugin_)
+        // A plugin without reload support can stay loaded from the previous stack.
+        if (info.plugin_ && !info.plugin_->IsLoaded())
             info.plugin_->LoadPlugin();
     }
 }
@@ -178,7 +212,8 @@ void PluginStack::UnloadPlugins()
 {
     for (const PluginInfo& info : ea::reverse(applications_))
     {
-        if (info.plugin_)
+        // A plugin without reload support unloads on PluginManager destruction.
+        if (info.plugin_ && info.plugin_->IsReloadSupported())
             info.plugin_->UnloadPlugin();
     }
 }
@@ -313,6 +348,7 @@ PluginManager::PluginManager(Context* context)
     : Object(context)
     , enableAutoReload_(IsReloadingEnabled(context_))
     , binaryDirectory_(context_->GetSubsystem<FileSystem>()->GetProgramDir())
+    , binaryDirectories_(GetPluginDirectories(context_, binaryDirectory_))
 {
     // On Windows, copy plugins to temporary directory to avoid locking original files.
     if (enableAutoReload_)
@@ -348,11 +384,20 @@ PluginManager::PluginManager(Context* context)
 PluginManager::~PluginManager()
 {
     for (const auto& [name, plugin] : dynamicPlugins_)
-        plugin->Unload();
+        plugin->Unload(true);
 
     // Could have called PerformUnload() above,
     // but this way we get a consistent log message informing that module was unloaded.
     Update(true);
+
+    // Releasing pluginStack_ first stops all plugins and unloads the plugins that can use the static plugins.
+    pluginStack_ = nullptr;
+
+    for (const auto& [name, application] : staticPlugins_)
+    {
+        if (application->IsLoaded())
+            application->UnloadPlugin();
+    }
 }
 
 void PluginManager::SerializeInBlock(Archive& archive)
@@ -414,6 +459,12 @@ void PluginManager::QuitApplication()
 
 void PluginManager::SetPluginsLoaded(const StringVector& plugins)
 {
+    ForEachPlugin([&](Plugin* application, const ea::string& name, unsigned)
+    {
+        if (application->IsLoaded() && !application->IsReloadSupported() && !plugins.contains(name))
+            URHO3D_LOGWARNING("Plugin '{}' does not support reload. It stays loaded until restart", name);
+    });
+
     loadedPlugins_ = plugins;
     reloadPending_ = true;
     listRevision_ = ea::max(1u, listRevision_ + 1);
@@ -530,7 +581,7 @@ void PluginManager::RestoreStack()
         ? Format("{}{}/", temporaryDirectoryBase_, temporaryDirectoryRevision)
         : EMPTY_STRING;
     pluginStack_ = MakeShared<PluginStack>(
-        this, loadedPlugins_, binaryDirectory_, temporaryDirectory_, temporaryDirectoryRevision);
+        this, loadedPlugins_, binaryDirectories_, temporaryDirectory_, temporaryDirectoryRevision);
 
     if (wasStarted_)
         pluginStack_->ResumeApplication(restoreBuffer_);
@@ -565,7 +616,7 @@ void PluginManager::Update(bool exiting)
 
     for (const auto& [name, plugin] : dynamicPlugins_)
     {
-        if (reloadPending_ || plugin->IsUnloading())
+        if ((reloadPending_ || plugin->IsUnloading()) && !IsKeptOnReload(*plugin))
             PerformPluginUnload(plugin);
     }
 
@@ -595,8 +646,9 @@ void PluginManager::Update(bool exiting)
 
 void PluginManager::CheckOutOfDatePlugins()
 {
-    pluginsOutOfDate_ = ea::any_of(
-        dynamicPlugins_.begin(), dynamicPlugins_.end(), [](const auto& elem) { return elem.second->IsOutOfDate(); });
+    const auto isOutOfDate = [](const auto& elem)
+    { return !IsKeptOnReload(*elem.second) && elem.second->IsOutOfDate(); };
+    pluginsOutOfDate_ = ea::any_of(dynamicPlugins_.begin(), dynamicPlugins_.end(), isOutOfDate);
 }
 
 bool PluginManager::IsReloadBlocked(ea::string* reason) const
@@ -661,7 +713,13 @@ StringVector PluginManager::ScanAvailableModules()
     auto fs = context_->GetSubsystem<FileSystem>();
 
     StringVector files;
-    fs->ScanDir(files, fs->GetProgramDir(), "*.*", SCAN_FILES);
+    for (const ea::string& dir : binaryDirectories_)
+    {
+        StringVector dirFiles;
+        fs->ScanDir(dirFiles, dir, "*.*", SCAN_FILES);
+        for (const ea::string& file : dirFiles)
+            files.push_back(dir + file);
+    }
 
     // Remove deleted plugin files.
     for (const ea::string& key : pluginInfoCache_.keys())
@@ -674,19 +732,18 @@ StringVector PluginManager::ScanAvailableModules()
     {
         // Native plugins will rename main file and append version after base name.
         const ea::string baseName = PathToName(file);
-        if (baseName.empty() || IsDigit(static_cast<unsigned int>(baseName.back())))
+        if (baseName.empty() || IsDigit(static_cast<unsigned int>(baseName.back())) || result.contains(baseName))
             continue;
 
         DynamicLibraryInfo& info = pluginInfoCache_[file];
 
-        const ea::string fullPath = fs->GetProgramDir() + file;
-        const unsigned currentModificationTime = fs->GetLastModifiedTime(fullPath);
+        const unsigned currentModificationTime = fs->GetLastModifiedTime(file);
 
         if (info.lastModificationTime_ != currentModificationTime)
         {
             // Parse file only if it is outdated or was not parsed already.
             info.lastModificationTime_ = currentModificationTime;
-            info.pluginType_ = DynamicLibrary::ReadModuleInformation(context_, fullPath);
+            info.pluginType_ = DynamicLibrary::ReadModuleInformation(context_, file);
         }
 
         if (info.pluginType_ == MODULE_INVALID)

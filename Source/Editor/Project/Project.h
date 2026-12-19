@@ -281,11 +281,11 @@ private:
     const ResourceCacheGuard oldCacheState_;
     /// @}
 
+    SharedPtr<PluginManager> pluginManager_;
     SharedPtr<AssetManager> assetManager_;
     SharedPtr<HotkeyManager> hotkeyManager_;
     SharedPtr<SettingsManager> settingsManager_;
     SharedPtr<UndoManager> undoManager_;
-    SharedPtr<PluginManager> pluginManager_;
     SharedPtr<LaunchManager> launchManager_;
     SharedPtr<ToolManager> toolManager_;
 

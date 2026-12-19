@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "../EditorApi.h"
+
 #include "../Core/EditorPlugin.h"
 
 #include <EASTL/vector.h>
@@ -11,7 +13,7 @@
 namespace Urho3D
 {
 
-class EditorPluginManager : public Object
+class URHO3D_EDITOR_API EditorPluginManager : public Object
 {
     URHO3D_OBJECT(EditorPluginManager, Object);
 
@@ -22,6 +24,8 @@ public:
     /// Add new editor plugin. Should be called before any plugin user is initialized.
     void AddPlugin(SharedPtr<EditorPlugin> plugin);
     template <class T> void AddPlugin(const ea::string& name, EditorPluginFunction<T> function);
+    /// Remove all plugins with given name. Targets that are already initialized keep the plugin effects.
+    void RemovePlugin(const ea::string& name);
     /// Apply all plugins to the target.
     void Apply(Object* target);
 

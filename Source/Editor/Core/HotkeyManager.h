@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "../EditorApi.h"
+
 #include <Urho3D/Core/Object.h>
 #include <Urho3D/Core/Timer.h>
 #include <Urho3D/Container/ConstString.h>
@@ -82,7 +84,7 @@ public:
 };
 
 /// Class used to manage and dispatch hotkeys.
-class HotkeyManager : public Object
+class URHO3D_EDITOR_API HotkeyManager : public Object
 {
     URHO3D_OBJECT(HotkeyManager, Object);
 

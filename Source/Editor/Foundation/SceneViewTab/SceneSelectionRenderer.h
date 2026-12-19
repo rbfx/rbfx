@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "../../EditorApi.h"
+
 #include "../../Core/SettingsManager.h"
 #include "../../Foundation/SceneViewTab.h"
 
@@ -15,7 +17,7 @@ namespace Urho3D
 void Foundation_SceneSelectionRenderer(Context* context, SceneViewTab* sceneViewTab);
 
 /// Addon to manage scene selection with mouse and render debug geometry.
-class SceneSelectionRenderer : public SceneViewAddon
+class URHO3D_EDITOR_API SceneSelectionRenderer : public SceneViewAddon
 {
     URHO3D_OBJECT(SceneSelectionRenderer, SceneViewAddon);
 

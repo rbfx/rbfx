@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "../EditorApi.h"
+
 #include "../Core/UndoManager.h"
 
 #include <Urho3D/Scene/Component.h>
@@ -18,7 +20,7 @@ namespace Urho3D
 /// These classes should be created before the action is started, and cooked after the action is finished.
 /// @{
 
-class CreateNodeActionBuilder
+class URHO3D_EDITOR_API CreateNodeActionBuilder
 {
 public:
     CreateNodeActionBuilder(Scene* scene, AttributeScopeHint scopeHint);

@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "../EditorApi.h"
+
 #include <Urho3D/SystemUI/SystemUI.h>
 
 #include <EASTL/functional.h>
@@ -13,10 +15,10 @@
 namespace Urho3D
 {
 
-void WriteStringToIni(ImGuiTextBuffer& output, ea::string_view name, ea::string_view value);
-ea::optional<ea::string> ReadStringFromIni(ea::string_view line, ea::string_view name);
+URHO3D_EDITOR_API void WriteStringToIni(ImGuiTextBuffer& output, ea::string_view name, ea::string_view value);
+URHO3D_EDITOR_API ea::optional<ea::string> ReadStringFromIni(ea::string_view line, ea::string_view name);
 
-void WriteIntToIni(ImGuiTextBuffer& output, ea::string_view name, int value);
-ea::optional<int> ReadIntFromIni(ea::string_view line, ea::string_view name);
+URHO3D_EDITOR_API void WriteIntToIni(ImGuiTextBuffer& output, ea::string_view name, int value);
+URHO3D_EDITOR_API ea::optional<int> ReadIntFromIni(ea::string_view line, ea::string_view name);
 
 }
