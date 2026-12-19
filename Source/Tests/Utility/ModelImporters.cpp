@@ -1,4 +1,4 @@
-// Copyright (c) 2026 the rbfx project.
+// Copyright (c) 2026-2026 the rbfx project.
 // This work is licensed under the terms of the MIT license.
 
 #include "../CommonUtils.h"

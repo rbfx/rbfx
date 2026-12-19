@@ -604,7 +604,7 @@ void EditorApplication::RenderAboutDialog()
 
     ui::BeginDisabled();
     ui::Text("Copyright © 2008-2022 the Urho3D project.");
-    ui::Text("Copyright © 2017-2022 the rbfx project.");
+    ui::Text("Copyright © 2017-2026 the rbfx project.");
     ui::EndDisabled();
 
     ui::End();
