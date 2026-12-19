@@ -13,10 +13,9 @@
 #include "Urho3D/Math/Sphere.h"
 #include "Urho3D/Navigation/NavArea.h"
 #include "Urho3D/Navigation/OffMeshConnection.h"
+#include "Urho3D/Physics/PhysicsWorldBase.h"
 #include "Urho3D/Scene/Node.h"
-#ifdef URHO3D_PHYSICS
-    #include "Urho3D/Physics/CollisionShape.h"
-#endif
+#include "Urho3D/Scene/Scene.h"
 
 #include <Detour/DetourAlloc.h>
 #include <Recast/Recast.h>
@@ -144,36 +143,23 @@ void DeduceAreaIds(
 void AppendNavigationGeometry(
     NavigationGeometryInfoVector& geometryList, Node* node, const Matrix3x4& inverseRootTransform, unsigned char areaId)
 {
-#ifdef URHO3D_PHYSICS
-    // Prefer compatible physics collision shapes (triangle mesh, convex hull, box) if found.
-    // Then fallback to visible geometry
-    ea::vector<CollisionShape*> collisionShapes;
-    node->GetComponents<CollisionShape>(collisionShapes);
-    bool collisionShapeFound = false;
+    // Prefer compatible physics geometry if found. Then fallback to visible geometry
+    ea::vector<NavigationGeometryDesc> physicsGeometry;
+    Scene* scene = node->GetScene();
+    if (PhysicsWorldBase* physicsWorld = scene ? scene->GetDerivedComponent<PhysicsWorldBase>() : nullptr)
+        physicsWorld->CollectNavigationGeometry(node, physicsGeometry);
 
-    for (unsigned i = 0; i < collisionShapes.size(); ++i)
+    for (const NavigationGeometryDesc& desc : physicsGeometry)
     {
-        CollisionShape* shape = collisionShapes[i];
-        if (!shape->IsEnabledEffective())
-            continue;
+        NavigationGeometryInfo info;
+        info.component_ = desc.component_;
+        info.transform_ = inverseRootTransform * desc.worldTransform_;
+        info.boundingBox_ = desc.worldBoundingBox_.Transformed(inverseRootTransform);
+        info.areaId_ = areaId;
 
-        ShapeType type = shape->GetShapeType();
-        if ((type == SHAPE_BOX || type == SHAPE_TRIANGLEMESH || type == SHAPE_CONVEXHULL) && shape->GetCollisionShape())
-        {
-            Matrix3x4 shapeTransform(shape->GetPosition(), shape->GetRotation(), shape->GetSize());
-
-            NavigationGeometryInfo info;
-            info.component_ = shape;
-            info.transform_ = inverseRootTransform * node->GetWorldTransform() * shapeTransform;
-            info.boundingBox_ = shape->GetWorldBoundingBox().Transformed(inverseRootTransform);
-            info.areaId_ = areaId;
-
-            geometryList.push_back(info);
-            collisionShapeFound = true;
-        }
+        geometryList.push_back(info);
     }
-    if (!collisionShapeFound)
-#endif
+    if (physicsGeometry.empty())
     {
         ea::vector<Drawable*> drawables;
         node->FindComponents<Drawable>(drawables, ComponentSearchFlag::SelfDerived);

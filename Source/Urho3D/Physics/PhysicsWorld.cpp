@@ -11,6 +11,7 @@
 #include "Urho3D/Core/Mutex.h"
 #include "Urho3D/Core/Profiler.h"
 #include "Urho3D/Graphics/DebugRenderer.h"
+#include "Urho3D/Graphics/Geometry.h"
 #include "Urho3D/Graphics/Model.h"
 #include "Urho3D/IO/Log.h"
 #include "Urho3D/Math/Ray.h"
@@ -20,6 +21,9 @@
 #include "Urho3D/Physics/PhysicsEvents.h"
 #include "Urho3D/Physics/PhysicsUtils.h"
 #include "Urho3D/Physics/PhysicsWorld.h"
+#ifdef URHO3D_NETWORK
+    #include "Urho3D/Physics/PredictedKinematicController.h"
+#endif
 #include "Urho3D/Physics/TriggerAnimator.h"
 #include "Urho3D/Physics/RaycastVehicle.h"
 #include "Urho3D/Physics/RigidBody.h"
@@ -159,7 +163,7 @@ struct PhysicsQueryCallback : public btCollisionWorld::ContactResultCallback
 };
 
 PhysicsWorld::PhysicsWorld(Context* context)
-    : Component(context)
+    : PhysicsWorldBase(context)
     , fps_(DEFAULT_FPS)
     , debugMode_(
           btIDebugDraw::DBG_DrawWireframe | btIDebugDraw::DBG_DrawConstraints | btIDebugDraw::DBG_DrawConstraintLimits)
@@ -815,6 +819,107 @@ btDiscreteDynamicsWorld* PhysicsWorld::GetWorld() const
     return world_.get();
 }
 
+void PhysicsWorld::CollectNavigationGeometry(Node* node, ea::vector<NavigationGeometryDesc>& result) const
+{
+    for (const SharedPtr<Component>& component : node->GetComponents())
+    {
+        // Use compatible collision shapes: triangle mesh, convex hull and box.
+        if (component->GetType() != CollisionShape::GetTypeStatic())
+            continue;
+
+        auto* shape = static_cast<CollisionShape*>(component.Get());
+        if (!shape->IsEnabledEffective())
+            continue;
+
+        const ShapeType type = shape->GetShapeType();
+        if ((type == SHAPE_BOX || type == SHAPE_TRIANGLEMESH || type == SHAPE_CONVEXHULL) && shape->GetCollisionShape())
+        {
+            const Matrix3x4 shapeTransform(shape->GetPosition(), shape->GetRotation(), shape->GetSize());
+            result.push_back({shape, node->GetWorldTransform() * shapeTransform, shape->GetWorldBoundingBox()});
+        }
+    }
+}
+
+bool PhysicsWorld::BuildNavigationGeometry(Component* component, const Matrix3x4& transform,
+    ea::vector<Vector3>& vertices, ea::vector<int>& indices) const
+{
+    auto* shape = dynamic_cast<CollisionShape*>(component);
+    if (!shape)
+        return false;
+
+    const unsigned destVertexStart = vertices.size();
+    switch (shape->GetShapeType())
+    {
+    case SHAPE_TRIANGLEMESH:
+        if (Model* model = shape->GetModel())
+        {
+            const unsigned lodLevel = shape->GetLodLevel();
+            unsigned numVertices = 0;
+            unsigned numIndices = 0;
+            for (unsigned i = 0; i < model->GetNumGeometries(); ++i)
+            {
+                if (Geometry* geometry = model->GetGeometry(i, lodLevel))
+                {
+                    numVertices += geometry->GetVertexCount();
+                    numIndices += geometry->GetIndexCount();
+                }
+            }
+            vertices.reserve(vertices.size() + numVertices);
+            indices.reserve(indices.size() + numIndices);
+
+            for (unsigned i = 0; i < model->GetNumGeometries(); ++i)
+            {
+                if (Geometry* geometry = model->GetGeometry(i, lodLevel))
+                    geometry->AppendTriangles(transform, vertices, indices);
+            }
+        }
+        break;
+
+    case SHAPE_CONVEXHULL:
+        if (const auto* data = static_cast<const ConvexData*>(shape->GetGeometryData()))
+        {
+            vertices.reserve(vertices.size() + data->vertexCount_);
+            indices.reserve(indices.size() + data->indexCount_);
+
+            for (unsigned i = 0; i < data->vertexCount_; ++i)
+                vertices.push_back(transform * data->vertexData_[i]);
+            for (unsigned i = 0; i < data->indexCount_; ++i)
+                indices.push_back(data->indexData_[i] + destVertexStart);
+        }
+        break;
+
+    case SHAPE_BOX:
+    {
+        static const Vector3 boxCorners[] = {
+            Vector3(-0.5f, 0.5f, -0.5f), Vector3(0.5f, 0.5f, -0.5f),
+            Vector3(0.5f, -0.5f, -0.5f), Vector3(-0.5f, -0.5f, -0.5f),
+            Vector3(-0.5f, 0.5f, 0.5f), Vector3(0.5f, 0.5f, 0.5f),
+            Vector3(0.5f, -0.5f, 0.5f), Vector3(-0.5f, -0.5f, 0.5f)
+        };
+        static const unsigned boxIndices[] = {
+            0, 1, 2, 0, 2, 3, 1, 5, 6, 1, 6, 2,
+            4, 5, 1, 4, 1, 0, 5, 4, 7, 5, 7, 6,
+            4, 0, 3, 4, 3, 7, 1, 0, 4, 1, 4, 5
+        };
+
+        vertices.reserve(vertices.size() + ea::size(boxCorners));
+        indices.reserve(indices.size() + ea::size(boxIndices));
+
+        for (const Vector3& corner : boxCorners)
+            vertices.push_back(transform * corner);
+
+        for (unsigned index : boxIndices)
+            indices.push_back(index + destVertexStart);
+
+        break;
+    }
+
+    default:
+        break;
+    }
+    return true;
+}
+
 void PhysicsWorld::OnSceneSet(Scene* previousScene, Scene* scene)
 {
     // Subscribe to the scene subsystem update, which will trigger the physics simulation step
@@ -1160,6 +1265,9 @@ void RegisterPhysicsLibrary(Context* context)
     RaycastVehicleWheel::RegisterObject(context);
     KinematicCharacterController::RegisterObject(context);
     TriggerAnimator::RegisterObject(context);
+#ifdef URHO3D_NETWORK
+    PredictedKinematicController::RegisterObject(context);
+#endif
 }
 
 }

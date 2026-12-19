@@ -11,6 +11,7 @@
 #include "Urho3D/Graphics/IndexBuffer.h"
 #include "Urho3D/Graphics/VertexBuffer.h"
 #include "Urho3D/IO/Log.h"
+#include "Urho3D/Math/Matrix3x4.h"
 #include "Urho3D/Math/Ray.h"
 
 #include "Urho3D/DebugNew.h"
@@ -294,6 +295,62 @@ void Geometry::GetRawDataShared(ea::shared_array<unsigned char>& vertexData, uns
         {
             indexData = nullptr;
             indexSize = 0;
+        }
+    }
+}
+
+void Geometry::AppendTriangles(const Matrix3x4& transform, ea::vector<Vector3>& vertices, ea::vector<int>& indicesOut) const
+{
+    const unsigned char* vertexData;
+    const unsigned char* indexData;
+    unsigned vertexSize;
+    unsigned indexSize;
+    const ea::vector<VertexElement>* elements;
+
+    GetRawData(vertexData, vertexSize, indexData, indexSize, elements);
+    if (!vertexData || !indexData || !elements || VertexBuffer::GetElementOffset(*elements, TYPE_VECTOR3, SEM_POSITION) != 0)
+        return;
+
+    unsigned srcIndexStart = GetIndexStart();
+    unsigned srcIndexCount = GetIndexCount();
+    unsigned srcVertexStart = GetVertexStart();
+    unsigned srcVertexCount = GetVertexCount();
+
+    if (!srcIndexCount)
+        return;
+
+    unsigned destVertexStart = vertices.size();
+
+    vertices.reserve(vertices.size() + srcVertexCount);
+    indicesOut.reserve(indicesOut.size() + srcIndexCount);
+
+    for (unsigned k = srcVertexStart; k < srcVertexStart + srcVertexCount; ++k)
+    {
+        Vector3 vertex = transform * *((const Vector3*)(&vertexData[k * vertexSize]));
+        vertices.push_back(vertex);
+    }
+
+    // Copy remapped indices
+    if (indexSize == sizeof(unsigned short))
+    {
+        const unsigned short* indices = ((const unsigned short*)indexData) + srcIndexStart;
+        const unsigned short* indicesEnd = indices + srcIndexCount;
+
+        while (indices < indicesEnd)
+        {
+            indicesOut.push_back(*indices - srcVertexStart + destVertexStart);
+            ++indices;
+        }
+    }
+    else
+    {
+        const unsigned* indices = ((const unsigned*)indexData) + srcIndexStart;
+        const unsigned* indicesEnd = indices + srcIndexCount;
+
+        while (indices < indicesEnd)
+        {
+            indicesOut.push_back(*indices - srcVertexStart + destVertexStart);
+            ++indices;
         }
     }
 }

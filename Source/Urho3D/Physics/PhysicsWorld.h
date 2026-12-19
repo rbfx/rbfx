@@ -11,7 +11,7 @@
 #include "Urho3D/Math/Vector3.h"
 #include "Urho3D/Physics/CollisionGeometryDataCache.h"
 #include "Urho3D/Replica/NetworkId.h"
-#include "Urho3D/Scene/Component.h"
+#include "Urho3D/Physics/PhysicsWorldBase.h"
 
 #if defined(_MSC_VER)
     #pragma warning(push)
@@ -51,27 +51,6 @@ class Serializer;
 class XMLElement;
 
 struct CollisionGeometryData;
-
-/// Physics raycast hit.
-struct URHO3D_API PhysicsRaycastResult
-{
-    /// Test for inequality, added to prevent GCC from complaining.
-    bool operator !=(const PhysicsRaycastResult& rhs) const
-    {
-        return position_ != rhs.position_ || normal_ != rhs.normal_ || distance_ != rhs.distance_ || body_ != rhs.body_;
-    }
-
-    /// Hit worldspace position.
-    Vector3 position_;
-    /// Hit worldspace normal.
-    Vector3 normal_;
-    /// Hit distance from ray origin.
-    float distance_{};
-    /// Hit fraction.
-    float hitFraction_{};
-    /// Rigid body that was hit.
-    RigidBody* body_{};
-};
 
 /// Delayed world transform assignment for parented rigidbodies.
 struct DelayedWorldTransform
@@ -118,9 +97,9 @@ static const int DEFAULT_FPS = 60;
 static const float DEFAULT_MAX_NETWORK_ANGULAR_VELOCITY = 100.0f;
 
 /// Physics simulation world component. Should be added only to the root scene node.
-class URHO3D_API PhysicsWorld : public Component, public btIDebugDraw
+class URHO3D_API PhysicsWorld : public PhysicsWorldBase, public btIDebugDraw
 {
-    URHO3D_OBJECT(PhysicsWorld, Component);
+    URHO3D_OBJECT(PhysicsWorld, PhysicsWorldBase);
 
     friend void InternalPreTickCallback(btDynamicsWorld* world, btScalar timeStep);
     friend void InternalTickCallback(btDynamicsWorld* world, btScalar timeStep);
@@ -135,7 +114,7 @@ public:
     static void RegisterObject(Context* context);
 
     /// Set whether the physical world is updated manually by external code.
-    void SetManualUpdate(bool enabled) { manualUpdate_ = enabled; }
+    void SetManualUpdate(bool enabled) override { manualUpdate_ = enabled; }
 
     /// Check if an AABB is visible for debug drawing.
     bool isVisible(const btVector3& aabbMin, const btVector3& aabbMax) override;
@@ -157,19 +136,25 @@ public:
 
     /// Visualize the component as debug geometry.
     void DrawDebugGeometry(DebugRenderer* debug, bool depthTest) override;
+    /// Implement PhysicsWorldBase for the navigation mesh. The compatible collision shapes are used.
+    /// @{
+    void CollectNavigationGeometry(Node* node, ea::vector<NavigationGeometryDesc>& result) const override;
+    bool BuildNavigationGeometry(Component* component, const Matrix3x4& transform, ea::vector<Vector3>& vertices,
+        ea::vector<int>& indices) const override;
+    /// @}
 
     /// Step the simulation forward.
     void Update(float timeStep);
     /// Custom simulation with explicit steps and extrapolation/interpolation time.
-    void CustomUpdate(unsigned numSteps, float fixedTimeStep, float overtime, ea::optional<NetworkFrameSync> sync);
+    void CustomUpdate(unsigned numSteps, float fixedTimeStep, float overtime, ea::optional<NetworkFrameSync> sync) override;
     /// Refresh collisions only without updating dynamics.
     void UpdateCollisions();
     /// Set simulation substeps per second.
     /// @property
-    void SetFps(int fps);
+    void SetFps(int fps) override;
     /// Set gravity.
     /// @property
-    void SetGravity(const Vector3& gravity);
+    void SetGravity(const Vector3& gravity) override;
     /// Set maximum number of physics substeps per frame. 0 (default) is unlimited. Positive values cap the amount. Use a negative value to enable an adaptive timestep. This may cause inconsistent physics behavior.
     /// @property
     void SetMaxSubSteps(int num);
@@ -181,7 +166,7 @@ public:
     void SetUpdateEnabled(bool enable);
     /// Set whether to interpolate between simulation steps.
     /// @property
-    void SetInterpolation(bool enable);
+    void SetInterpolation(bool enable) override;
     /// Set whether to use Bullet's internal edge utility for trimesh collisions. Disabled by default.
     /// @property
     void SetInternalEdge(bool enable);
@@ -192,15 +177,15 @@ public:
     void SetMaxNetworkAngularVelocity(float velocity);
     /// Perform a physics world raycast and return all hits.
     void Raycast
-        (ea::vector<PhysicsRaycastResult>& result, const Ray& ray, float maxDistance, unsigned collisionMask = M_MAX_UNSIGNED);
+        (ea::vector<PhysicsRaycastResult>& result, const Ray& ray, float maxDistance, unsigned collisionMask = M_MAX_UNSIGNED) override;
     /// Perform a physics world raycast and return the closest hit.
-    void RaycastSingle(PhysicsRaycastResult& result, const Ray& ray, float maxDistance, unsigned collisionMask = M_MAX_UNSIGNED);
+    void RaycastSingle(PhysicsRaycastResult& result, const Ray& ray, float maxDistance, unsigned collisionMask = M_MAX_UNSIGNED) override;
     /// Perform a physics world segmented raycast and return the closest hit. Useful for big scenes with many bodies.
     /// overlapDistance is used to make sure there are no gap between segments, and must be smaller than segmentDistance.
-    void RaycastSingleSegmented(PhysicsRaycastResult& result, const Ray& ray, float maxDistance, float segmentDistance, unsigned collisionMask = M_MAX_UNSIGNED, float overlapDistance = 0.1f);
+    void RaycastSingleSegmented(PhysicsRaycastResult& result, const Ray& ray, float maxDistance, float segmentDistance, unsigned collisionMask = M_MAX_UNSIGNED, float overlapDistance = 0.1f) override;
     /// Perform a physics world swept sphere test and return the closest hit.
     void SphereCast
-        (PhysicsRaycastResult& result, const Ray& ray, float radius, float maxDistance, unsigned collisionMask = M_MAX_UNSIGNED);
+        (PhysicsRaycastResult& result, const Ray& ray, float radius, float maxDistance, unsigned collisionMask = M_MAX_UNSIGNED) override;
     /// Perform a physics world swept convex test using a user-supplied collision shape and return the first hit.
     void ConvexCast(PhysicsRaycastResult& result, CollisionShape* shape, const Vector3& startPos, const Quaternion& startRot,
         const Vector3& endPos, const Quaternion& endRot, unsigned collisionMask = M_MAX_UNSIGNED);
@@ -220,7 +205,7 @@ public:
 
     /// Return gravity.
     /// @property
-    Vector3 GetGravity() const;
+    Vector3 GetGravity() const override;
 
     /// Return maximum number of physics substeps per frame.
     /// @property
@@ -236,7 +221,7 @@ public:
 
     /// Return whether interpolation between simulation steps is enabled.
     /// @property
-    bool GetInterpolation() const { return interpolation_; }
+    bool GetInterpolation() const override { return interpolation_; }
 
     /// Return whether Bullet's internal edge utility for trimesh collisions is enabled.
     /// @property
@@ -248,7 +233,7 @@ public:
 
     /// Return simulation steps per second.
     /// @property
-    int GetFps() const { return fps_; }
+    int GetFps() const override { return fps_; }
 
     /// Return maximum angular velocity for network replication.
     float GetMaxNetworkAngularVelocity() const { return maxNetworkAngularVelocity_; }

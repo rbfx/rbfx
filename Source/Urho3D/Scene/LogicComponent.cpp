@@ -6,9 +6,7 @@
 #include "Urho3D/Precompiled.h"
 
 #include "Urho3D/IO/Log.h"
-#if defined(URHO3D_PHYSICS) || defined(URHO3D_PHYSICS2D)
-    #include "Urho3D/Physics/PhysicsEvents.h"
-#endif
+#include "Urho3D/Physics/PhysicsEvents.h"
 #include "Urho3D/Scene/LogicComponent.h"
 #include "Urho3D/Scene/Scene.h"
 #include "Urho3D/Scene/SceneEvents.h"
@@ -100,10 +98,8 @@ void LogicComponent::OnSceneSet(Scene* previousScene, Scene* scene)
         UnsubscribeFromEvent(GetPostUpdateEvent());
         UnsubscribeFromEvent(E_WORLDORIGINUPDATE);
         UnsubscribeFromEvent(E_WORLDORIGINPOSTUPDATE);
-#if defined(URHO3D_PHYSICS) || defined(URHO3D_PHYSICS2D)
         UnsubscribeFromEvent(E_PHYSICSPRESTEP);
         UnsubscribeFromEvent(E_PHYSICSPOSTSTEP);
-#endif
         currentEventMask_ = USE_NO_EVENT;
     }
 }
@@ -141,14 +137,12 @@ void LogicComponent::UpdateEventSubscription()
     updateSubscription(
         scene, E_WORLDORIGINPOSTUPDATE, USE_WORLDORIGINPOSTUPDATE, &LogicComponent::HandleWorldOriginPostUpdate, false);
 
-#if defined(URHO3D_PHYSICS) || defined(URHO3D_PHYSICS2D)
     Component* world = GetFixedUpdateSource();
     if (!world)
         return;
 
     updateSubscription(world, E_PHYSICSPRESTEP, USE_FIXEDUPDATE, &LogicComponent::HandlePhysicsPreStep, false);
     updateSubscription(world, E_PHYSICSPOSTSTEP, USE_FIXEDPOSTUPDATE, &LogicComponent::HandlePhysicsPostStep, false);
-#endif
 }
 
 void LogicComponent::HandleSceneUpdate(StringHash eventType, VariantMap& eventData)
@@ -182,8 +176,6 @@ void LogicComponent::HandleScenePostUpdate(StringHash eventType, VariantMap& eve
     PostUpdate(eventData[P_TIMESTEP].GetFloat());
 }
 
-#if defined(URHO3D_PHYSICS) || defined(URHO3D_PHYSICS2D)
-
 void LogicComponent::HandlePhysicsPreStep(StringHash eventType, VariantMap& eventData)
 {
     using namespace PhysicsPreStep;
@@ -206,8 +198,6 @@ void LogicComponent::HandlePhysicsPostStep(StringHash eventType, VariantMap& eve
     // Execute user-defined fixed post-update function
     FixedPostUpdate(eventData[P_TIMESTEP].GetFloat());
 }
-
-#endif
 
 void LogicComponent::HandleWorldOriginUpdate(StringHash eventType, VariantMap& eventData)
 {
