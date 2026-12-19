@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "../EditorApi.h"
+
 #include "../Core/HotkeyManager.h"
 #include "../Core/UndoManager.h"
 
@@ -75,7 +77,7 @@ private:
 
 /// Base class for any Editor tab.
 /// It's recommended to create exactly one instance of the tab for the project lifetime.
-class EditorTab : public EditorConfigurable
+class URHO3D_EDITOR_API EditorTab : public EditorConfigurable
 {
     URHO3D_OBJECT(EditorTab, EditorConfigurable);
 

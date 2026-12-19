@@ -167,10 +167,10 @@ Project::Project(
     , previewPngPath_(projectPath_ + "Preview.png")
     , dataPath_(projectPath_ + "Data/")
     , oldCacheState_(context)
+    , pluginManager_(MakeShared<PluginManager>(context_))
     , hotkeyManager_(MakeShared<HotkeyManager>(context_))
     , undoManager_(MakeShared<UndoManager>(context_))
     , settingsManager_(MakeShared<SettingsManager>(context_))
-    , pluginManager_(MakeShared<PluginManager>(context_))
     , launchManager_(MakeShared<LaunchManager>(context_))
     , toolManager_(MakeShared<ToolManager>(context_))
     , closeDialog_(MakeShared<CloseDialog>(context_))
@@ -300,6 +300,8 @@ bool Project::ExecuteRemoteCommand(const ea::string& command, ea::string* output
         command,
         "--prefix-paths",
         engine->GetParameter(EP_RESOURCE_PREFIX_PATHS).GetString(),
+        "--plugin-paths",
+        engine->GetParameter(EP_PLUGIN_PATHS).GetString(),
         projectPath_,
     };
 

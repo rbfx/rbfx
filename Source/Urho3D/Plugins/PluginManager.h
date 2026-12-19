@@ -26,7 +26,7 @@ class URHO3D_API PluginStack : public Object
     URHO3D_OBJECT(PluginStack, Object);
 
 public:
-    PluginStack(PluginManager* manager, const StringVector& plugins, const ea::string& binaryDirectory,
+    PluginStack(PluginManager* manager, const StringVector& plugins, const StringVector& binaryDirectories,
         const ea::string& temporaryDirectory, unsigned version);
     ~PluginStack() override;
 
@@ -63,7 +63,7 @@ private:
     Plugin* FindMainPlugin(const ea::string& mainPlugin) const;
 
 private:
-    const ea::string binaryDirectory_;
+    const StringVector binaryDirectories_;
     const ea::string temporaryDirectory_;
     const unsigned version_;
 
@@ -109,6 +109,10 @@ public:
 
     /// Return original binary directory.
     const ea::string& GetOriginalBinaryDirectory() const { return binaryDirectory_; }
+    /// Return all plugin directories: the program directory first, then the directories in EP_PLUGIN_PATHS.
+    /// EP_PLUGIN_PATHS (option --plugin-paths) is a list separated by ';'.
+    /// A plugin name resolves to the first directory that contains the file.
+    const StringVector& GetBinaryDirectories() const { return binaryDirectories_; }
     /// Return temporary binary directory, or main binary directory if temporary copies are disabled.
     const ea::string& GetTemporaryBinaryDirectory() const { return temporaryDirectory_; }
     /// Set loaded plugins. Order is preserved.
@@ -168,6 +172,7 @@ private:
     /// @{
     const bool enableAutoReload_{};
     const ea::string binaryDirectory_;
+    const StringVector binaryDirectories_;
     ea::string temporaryDirectoryBase_;
     unsigned reloadIntervalMs_{1000};
     unsigned reloadTimeoutMs_{10000};

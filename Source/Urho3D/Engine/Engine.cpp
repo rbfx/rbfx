@@ -1088,6 +1088,7 @@ void Engine::DefineParameters(CLI::App& commandLine, StringVariantMap& enginePar
         if(opt->get_positional())
             throw CLI::IncorrectConstruction::PositionalFlag(name);
         opt->type_size(0);
+        opt->envname(name);
         return opt;
     };
 
@@ -1209,6 +1210,7 @@ void Engine::DefineParameters(CLI::App& commandLine, StringVariantMap& enginePar
     addFlag("--touch", EP_TOUCH_EMULATION, true, "Enable touch emulation");
     addOptionInt("--timeout", EP_TIME_OUT, "Quit application after specified time");
     addOptionString("--plugins", EP_PLUGINS, "Plugins to be loaded")->type_name("plugin1;plugin2;...");
+    addOptionString("--plugin-paths", EP_PLUGIN_PATHS, "Extra plugin directories after the program directory")->type_name("path1;path2;...");
     addOptionString("--main", EP_MAIN_PLUGIN, "Plugin to be treated as main entry point")->type_name("plugin");
     addFlag("--log-shader-sources", EP_SHADER_LOG_SOURCES, true, "Log shader sources into shader cache directory");
     addFlag("--discard-shader-cache", EP_DISCARD_SHADER_CACHE, true, "Discard all cached shader bytecode and logged shader sources");
@@ -1300,6 +1302,7 @@ void Engine::PopulateDefaultParameters()
     engineParameters_->DefineVariable(EP_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     engineParameters_->DefineVariable(EP_PACKAGE_CACHE_DIR, EMPTY_STRING);
     engineParameters_->DefineVariable(EP_PLUGINS, EMPTY_STRING);
+    engineParameters_->DefineVariable(EP_PLUGIN_PATHS, EMPTY_STRING).CommandLinePriority();
     engineParameters_->DefineVariable(EP_RELOAD_PLUGINS, false);
     engineParameters_->DefineVariable(EP_REFRESH_RATE, 0).Overridable();
     engineParameters_->DefineVariable(EP_RESOURCE_PACKAGES, EMPTY_STRING).CommandLinePriority();
