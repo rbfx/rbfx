@@ -268,8 +268,8 @@ void PhysicsWorld2D::Update(float timeStep)
         VariantMap& eventData = GetEventDataMap();
         eventData[P_WORLD] = this;
         eventData[P_TIMESTEP] = timeStep;
-        SendEvent(E_PHYSICSPREUPDATE, eventData);
-        SendEvent(E_PHYSICSPRESTEP, eventData);
+        GetScene()->SendEvent(E_PHYSICSPREUPDATE, eventData);
+        GetScene()->SendEvent(E_PHYSICSPRESTEP, eventData);
     }
 
     physicsStepping_ = true;
@@ -317,10 +317,10 @@ void PhysicsWorld2D::Update(float timeStep)
         VariantMap& eventData = GetEventDataMap();
         eventData[P_WORLD] = this;
         eventData[P_TIMESTEP] = timeStep;
-        SendEvent(E_PHYSICSPOSTSTEP, eventData);
+        GetScene()->SendEvent(E_PHYSICSPOSTSTEP, eventData);
 
         eventData[PhysicsPostUpdate::P_OVERTIME] = 0.0f;
-        SendEvent(E_PHYSICSPOSTUPDATE, eventData);
+        GetScene()->SendEvent(E_PHYSICSPOSTUPDATE, eventData);
     }
 }
 

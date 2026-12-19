@@ -237,8 +237,6 @@ protected:
     /// Position iterations.
     int positionIterations_{};
 
-    /// Extra weak pointer to scene to allow for cleanup in case the world is destroyed before other components.
-    WeakPtr<Scene> scene_;
     /// Debug renderer.
     DebugRenderer* debugRenderer_{};
     /// Debug draw depth test mode.

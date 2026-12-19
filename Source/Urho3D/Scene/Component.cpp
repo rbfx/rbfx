@@ -7,14 +7,10 @@
 
 #include "Urho3D/Core/Context.h"
 #include "Urho3D/Core/StringUtils.h"
-#include "Urho3D/Physics/PhysicsWorldBase.h"
 #include "Urho3D/Resource/JSONValue.h"
 #include "Urho3D/Scene/Component.h"
 #include "Urho3D/Scene/Scene.h"
 #include "Urho3D/Scene/SceneEvents.h"
-#ifdef URHO3D_PHYSICS2D
-#include "Urho3D/Physics2D/PhysicsWorld2D.h"
-#endif
 
 #include "Urho3D/DebugNew.h"
 
@@ -175,23 +171,6 @@ ea::string Component::GetFullNameDebug() const
 unsigned Component::GetIndexInParent() const
 {
     return node_ ? node_->GetComponentIndex(this) : M_MAX_UNSIGNED;
-}
-
-Component* Component::GetFixedUpdateSource()
-{
-    Component* ret = nullptr;
-    Scene* scene = GetScene();
-
-    if (scene)
-    {
-        ret = scene->GetDerivedComponent<PhysicsWorldBase>();
-#ifdef URHO3D_PHYSICS2D
-        if (!ret)
-            ret = scene->GetComponent<PhysicsWorld2D>();
-#endif
-    }
-
-    return ret;
 }
 
 void Component::DoAutoRemove(AutoRemoveMode mode)

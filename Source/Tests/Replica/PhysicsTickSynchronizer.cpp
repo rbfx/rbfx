@@ -40,13 +40,13 @@ TEST_CASE("Physics is synchronized with network updates")
     sim.SimulateTime(10.0f);
 
     auto serverEventTracker = MakeShared<Tests::FrameEventTracker>(context);
-    serverEventTracker->TrackEvent(serverPhysicsWorld, E_PHYSICSPRESTEP);
+    serverEventTracker->TrackEvent(serverScene, E_PHYSICSPRESTEP);
     serverEventTracker->TrackEvent(E_BEGINSERVERNETWORKFRAME);
     serverEventTracker->TrackEvent(E_ENDSERVERNETWORKFRAME);
     serverEventTracker->TrackEvent(serverScene, E_SCENENETWORKUPDATE);
 
     auto clientEventTracker = MakeShared<Tests::FrameEventTracker>(context);
-    clientEventTracker->TrackEvent(clientPhysicsWorld, E_PHYSICSPRESTEP);
+    clientEventTracker->TrackEvent(clientScene, E_PHYSICSPRESTEP);
     clientEventTracker->TrackEvent(E_BEGINCLIENTNETWORKFRAME);
     clientEventTracker->TrackEvent(E_ENDCLIENTNETWORKFRAME);
     clientEventTracker->TrackEvent(clientScene, E_SCENENETWORKUPDATE);
