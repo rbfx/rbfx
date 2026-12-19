@@ -111,8 +111,9 @@ protected:
     void SetID(unsigned id);
     /// Set scene node. Called by Node when creating the component.
     void SetNode(Node* node);
-    /// Return a component from the scene root that sends out fixed update events (either PhysicsWorld or PhysicsWorld2D). Return null if neither exists.
-    Component* GetFixedUpdateSource();
+    /// Return the scene. It sends out fixed update events on behalf of the physics worlds.
+    /// @deprecated Subscribe to the fixed update events of the scene.
+    URHO3D_DEPRECATED Scene* GetFixedUpdateSource() { return GetScene(); }
     /// Perform autoremove. Called by subclasses. Caller should keep a weak pointer to itself to check whether was actually removed, and return immediately without further member operations in that case.
     void DoAutoRemove(AutoRemoveMode mode);
 

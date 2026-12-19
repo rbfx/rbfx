@@ -137,12 +137,8 @@ void LogicComponent::UpdateEventSubscription()
     updateSubscription(
         scene, E_WORLDORIGINPOSTUPDATE, USE_WORLDORIGINPOSTUPDATE, &LogicComponent::HandleWorldOriginPostUpdate, false);
 
-    Component* world = GetFixedUpdateSource();
-    if (!world)
-        return;
-
-    updateSubscription(world, E_PHYSICSPRESTEP, USE_FIXEDUPDATE, &LogicComponent::HandlePhysicsPreStep, false);
-    updateSubscription(world, E_PHYSICSPOSTSTEP, USE_FIXEDPOSTUPDATE, &LogicComponent::HandlePhysicsPostStep, false);
+    updateSubscription(scene, E_PHYSICSPRESTEP, USE_FIXEDUPDATE, &LogicComponent::HandlePhysicsPreStep, false);
+    updateSubscription(scene, E_PHYSICSPOSTSTEP, USE_FIXEDPOSTUPDATE, &LogicComponent::HandlePhysicsPostStep, false);
 }
 
 void LogicComponent::HandleSceneUpdate(StringHash eventType, VariantMap& eventData)

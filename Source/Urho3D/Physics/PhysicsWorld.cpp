@@ -950,7 +950,7 @@ void PhysicsWorld::PreUpdate(float timeStep)
     VariantMap& eventData = GetEventDataMap();
     eventData[P_WORLD] = this;
     eventData[P_TIMESTEP] = timeStep;
-    SendEvent(E_PHYSICSPREUPDATE, eventData);
+    GetScene()->SendEvent(E_PHYSICSPREUPDATE, eventData);
 }
 
 void PhysicsWorld::PostUpdate(float timeStep, float overtime)
@@ -961,7 +961,7 @@ void PhysicsWorld::PostUpdate(float timeStep, float overtime)
     eventData[P_WORLD] = this;
     eventData[P_TIMESTEP] = timeStep;
     eventData[P_OVERTIME] = overtime;
-    SendEvent(E_PHYSICSPOSTUPDATE, eventData);
+    GetScene()->SendEvent(E_PHYSICSPOSTUPDATE, eventData);
 }
 
 void PhysicsWorld::PreStep(float timeStep)
@@ -977,7 +977,7 @@ void PhysicsWorld::PreStep(float timeStep)
         eventData[P_NETWORKFRAME] = static_cast<long long>(synchronizedStep_->networkFrame_);
         synchronizedStep_ = ea::nullopt;
     }
-    SendEvent(E_PHYSICSPRESTEP, eventData);
+    GetScene()->SendEvent(E_PHYSICSPRESTEP, eventData);
 
     if (synchronizedStep_)
         --synchronizedStep_->offset_;
@@ -998,7 +998,7 @@ void PhysicsWorld::PostStep(float timeStep)
     VariantMap& eventData = GetEventDataMap();
     eventData[P_WORLD] = this;
     eventData[P_TIMESTEP] = timeStep;
-    SendEvent(E_PHYSICSPOSTSTEP, eventData);
+    GetScene()->SendEvent(E_PHYSICSPOSTSTEP, eventData);
 }
 
 void PhysicsWorld::SendCollisionEvents()

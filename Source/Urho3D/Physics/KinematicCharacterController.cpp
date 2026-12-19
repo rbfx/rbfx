@@ -126,16 +126,16 @@ void KinematicCharacterController::OnSceneSet(Scene* previousScene, Scene* scene
         {
             ActivateIfEnabled();
         }
-        SubscribeToEvent(physicsWorld_, E_PHYSICSPREUPDATE, URHO3D_HANDLER(KinematicCharacterController, HandlePhysicsPreUpdate));
-        SubscribeToEvent(physicsWorld_, E_PHYSICSPOSTSTEP, URHO3D_HANDLER(KinematicCharacterController, HandlePhysicsPostStep));
-        SubscribeToEvent(physicsWorld_, E_PHYSICSPOSTUPDATE, URHO3D_HANDLER(KinematicCharacterController, HandlePhysicsPostUpdate));
+        SubscribeToEvent(scene, E_PHYSICSPREUPDATE, URHO3D_HANDLER(KinematicCharacterController, HandlePhysicsPreUpdate));
+        SubscribeToEvent(scene, E_PHYSICSPOSTSTEP, URHO3D_HANDLER(KinematicCharacterController, HandlePhysicsPostStep));
+        SubscribeToEvent(scene, E_PHYSICSPOSTUPDATE, URHO3D_HANDLER(KinematicCharacterController, HandlePhysicsPostUpdate));
     }
     else
     {
         RemoveKinematicFromWorld();
-        UnsubscribeFromEvent(physicsWorld_, E_PHYSICSPREUPDATE);
-        UnsubscribeFromEvent(physicsWorld_, E_PHYSICSPOSTSTEP);
-        UnsubscribeFromEvent(physicsWorld_, E_PHYSICSPOSTUPDATE);
+        UnsubscribeFromEvent(E_PHYSICSPREUPDATE);
+        UnsubscribeFromEvent(E_PHYSICSPOSTSTEP);
+        UnsubscribeFromEvent(E_PHYSICSPOSTUPDATE);
     }
 }
 

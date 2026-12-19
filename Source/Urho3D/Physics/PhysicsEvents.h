@@ -10,7 +10,7 @@
 namespace Urho3D
 {
 
-/// Physics world is about to be updated. There may be zero, one, or more physics steps coming.
+/// Physics world is about to be updated. There may be zero, one, or more physics steps coming. Sent by the scene.
 URHO3D_EVENT(E_PHYSICSPREUPDATE, PhysicsPreUpdate)
 {
     URHO3D_PARAM(P_WORLD, World);                  // PhysicsWorld pointer
@@ -18,7 +18,7 @@ URHO3D_EVENT(E_PHYSICSPREUPDATE, PhysicsPreUpdate)
 };
 
 /// Physics world has been updated. There may have been zero, one, or more physics steps evaluated.
-/// Overtime indicates the amount of non-simulated time after latest step.
+/// Overtime indicates the amount of non-simulated time after latest step. Sent by the scene.
 URHO3D_EVENT(E_PHYSICSPOSTUPDATE, PhysicsPostUpdate)
 {
     URHO3D_PARAM(P_WORLD, World);                  // PhysicsWorld pointer
@@ -26,7 +26,7 @@ URHO3D_EVENT(E_PHYSICSPOSTUPDATE, PhysicsPostUpdate)
     URHO3D_PARAM(P_OVERTIME, Overtime);            // float
 };
 
-/// Physics world is about to be stepped.
+/// Physics world is about to be stepped. Sent by the scene.
 URHO3D_EVENT(E_PHYSICSPRESTEP, PhysicsPreStep)
 {
     URHO3D_PARAM(P_WORLD, World);                  // PhysicsWorld pointer
@@ -34,7 +34,7 @@ URHO3D_EVENT(E_PHYSICSPRESTEP, PhysicsPreStep)
     URHO3D_PARAM(P_NETWORKFRAME, NetworkFrame);    // unsigned
 }
 
-/// Physics world has been stepped.
+/// Physics world has been stepped. Sent by the scene.
 URHO3D_EVENT(E_PHYSICSPOSTSTEP, PhysicsPostStep)
 {
     URHO3D_PARAM(P_WORLD, World);                  // PhysicsWorld pointer
