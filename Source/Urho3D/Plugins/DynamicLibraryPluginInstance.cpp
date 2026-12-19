@@ -107,20 +107,25 @@ ea::string DynamicLibraryPluginInstance::GetAbsoluteFileName(const ea::string& n
     auto fs = context_->GetSubsystem<FileSystem>();
     auto pluginManager = GetSubsystem<PluginManager>();
 
-    const ea::string& originalDirectory = pluginManager->GetOriginalBinaryDirectory();
     const ea::string& temporaryDirectory = pluginManager->GetTemporaryBinaryDirectory();
-    const ea::string& directory = original || temporaryDirectory.empty() ? originalDirectory : temporaryDirectory;
+    // The temporary directory holds flat copies of the binaries from all plugin directories.
+    const StringVector directories = original || temporaryDirectory.empty()
+        ? pluginManager->GetBinaryDirectories()
+        : StringVector{temporaryDirectory};
 
-    const ea::string fileName = Format("{}{}{}{}", directory, prefix, name, DYN_LIB_SUFFIX);
-    if (fs->FileExists(fileName))
-        return fileName;
+    for (const ea::string& directory : directories)
+    {
+        const ea::string fileName = Format("{}{}{}{}", directory, prefix, name, DYN_LIB_SUFFIX);
+        if (fs->FileExists(fileName))
+            return fileName;
 
 #if URHO3D_SCRIPT_RUNTIME
-    // Managed plugins are always "<name>.dll", on every platform.
-    const ea::string managedFileName = Format("{}{}.dll", directory, name);
-    if (fs->FileExists(managedFileName))
-        return managedFileName;
+        // Managed plugins are always "<name>.dll", on every platform.
+        const ea::string managedFileName = Format("{}{}.dll", directory, name);
+        if (fs->FileExists(managedFileName))
+            return managedFileName;
 #endif
+    }
 
     return EMPTY_STRING;
 }

@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "../EditorApi.h"
+
 #include "../Core/CommonEditorActions.h"
 #include "../Project/Project.h"
 #include "../Project/ResourceEditorTab.h"
@@ -38,7 +40,7 @@ public:
 };
 
 /// Single page of SceneViewTab.
-class SceneViewPage : public Object
+class URHO3D_EDITOR_API SceneViewPage : public Object
 {
     URHO3D_OBJECT(SceneViewPage, Object);
 
@@ -82,7 +84,7 @@ public:
 };
 
 /// Interface of SceneViewTab addon.
-class SceneViewAddon : public Object
+class URHO3D_EDITOR_API SceneViewAddon : public Object
 {
     URHO3D_OBJECT(SceneViewAddon, Object);
 
@@ -134,7 +136,7 @@ protected:
 };
 
 /// Tab that renders Scene and enables Scene manipulation.
-class SceneViewTab : public ResourceEditorTab
+class URHO3D_EDITOR_API SceneViewTab : public ResourceEditorTab
 {
     URHO3D_OBJECT(SceneViewTab, ResourceEditorTab);
 
@@ -366,7 +368,7 @@ private:
 };
 
 /// Helper function to query geometries from a scene.
-ea::vector<RayQueryResult> QueryGeometriesFromScene(Scene* scene, const Ray& ray,
+URHO3D_EDITOR_API ea::vector<RayQueryResult> QueryGeometriesFromScene(Scene* scene, const Ray& ray,
     RayQueryLevel level = RAY_TRIANGLE, float maxDistance = M_INFINITY, unsigned viewMask = DEFAULT_VIEWMASK);
 
 template <class T, class ... Args>

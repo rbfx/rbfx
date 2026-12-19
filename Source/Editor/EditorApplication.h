@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "EditorApi.h"
+
 #include "Core/EditorPluginManager.h"
 #include "Project/Project.h"
 
@@ -12,7 +14,7 @@
 namespace Urho3D
 {
 
-class EditorApplication : public Application
+class URHO3D_EDITOR_API EditorApplication : public Application
 {
     URHO3D_OBJECT(EditorApplication, Application);
 
