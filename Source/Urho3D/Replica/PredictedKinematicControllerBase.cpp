@@ -46,8 +46,10 @@ void PredictedKinematicControllerBase::InitializeStandalone()
 
     BaseClassName::InitializeStandalone();
 
-    SubscribeToEvent(physicsWorld_, E_PHYSICSPRESTEP, [this]
+    SubscribeToEvent(GetScene(), E_PHYSICSPRESTEP, [this](VariantMap& eventData)
     {
+        if (eventData[PhysicsPreStep::P_WORLD].GetPtr() != physicsWorld_)
+            return;
         UpdateEffectiveVelocity(physicsStepTime_);
         ApplyActionsOnClient();
     });
@@ -74,8 +76,10 @@ void PredictedKinematicControllerBase::InitializeFromSnapshot(NetworkFrame frame
     {
         replicatedTransform_->SetPositionTrackOnly(true);
 
-        SubscribeToEvent(physicsWorld_, E_PHYSICSPRESTEP, [this](VariantMap& eventData)
+        SubscribeToEvent(GetScene(), E_PHYSICSPRESTEP, [this](VariantMap& eventData)
         {
+            if (eventData[PhysicsPreStep::P_WORLD].GetPtr() != physicsWorld_)
+                return;
             const Variant& networkFrame = eventData[PhysicsPreStep::P_NETWORKFRAME];
             if (!networkFrame.IsEmpty())
                 OnPhysicsSynchronizedOnClient(static_cast<NetworkFrame>(networkFrame.GetInt64()));
