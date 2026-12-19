@@ -13,10 +13,8 @@
 #include "Urho3D/Math/Sphere.h"
 #include "Urho3D/Navigation/NavArea.h"
 #include "Urho3D/Navigation/OffMeshConnection.h"
+#include "Urho3D/Physics/PhysicsWorldBase.h"
 #include "Urho3D/Scene/Node.h"
-#ifdef URHO3D_PHYSICS
-    #include "Urho3D/Physics/CollisionShape.h"
-#endif
 
 #include <Detour/DetourAlloc.h>
 #include <Recast/Recast.h>
@@ -124,7 +122,7 @@ unsigned CalculateMaxTiles(const BoundingBox& boundingBox, int tileSize, float c
 }
 
 void DeduceAreaIds(
-    float walkableSlopeAngle, const float* vertices, const int* triangles, int numTriangles, unsigned char* areas)
+    float walkableSlopeAngle, const float* vertices, const unsigned* triangles, int numTriangles, unsigned char* areas)
 {
     const float walkableThreshold = cosf(walkableSlopeAngle / 180.0f * M_PI);
     for (int i = 0; i < numTriangles; ++i)
@@ -132,7 +130,7 @@ void DeduceAreaIds(
         if (areas[i] != DeduceAreaId)
             continue;
 
-        const int* triangle = &triangles[i * 3];
+        const unsigned* triangle = &triangles[i * 3];
         const Vector3 v0{&vertices[triangle[0] * 3]};
         const Vector3 v1{&vertices[triangle[1] * 3]};
         const Vector3 v2{&vertices[triangle[2] * 3]};
@@ -141,39 +139,25 @@ void DeduceAreaIds(
     }
 }
 
-void AppendNavigationGeometry(
-    NavigationGeometryInfoVector& geometryList, Node* node, const Matrix3x4& inverseRootTransform, unsigned char areaId)
+void AppendNavigationGeometry(NavigationGeometryInfoVector& geometryList, Node* node,
+    const Matrix3x4& inverseRootTransform, unsigned char areaId, const PhysicsWorldBase* physicsWorld)
 {
-#ifdef URHO3D_PHYSICS
-    // Prefer compatible physics collision shapes (triangle mesh, convex hull, box) if found.
-    // Then fallback to visible geometry
-    ea::vector<CollisionShape*> collisionShapes;
-    node->GetComponents<CollisionShape>(collisionShapes);
-    bool collisionShapeFound = false;
+    // Prefer compatible physics geometry if found. Then fallback to visible geometry
+    ea::vector<NavigationGeometryDesc> physicsGeometry;
+    if (physicsWorld)
+        physicsWorld->CollectNavigationGeometry(node, physicsGeometry);
 
-    for (unsigned i = 0; i < collisionShapes.size(); ++i)
+    for (const NavigationGeometryDesc& desc : physicsGeometry)
     {
-        CollisionShape* shape = collisionShapes[i];
-        if (!shape->IsEnabledEffective())
-            continue;
+        NavigationGeometryInfo info;
+        info.component_ = desc.component_;
+        info.transform_ = inverseRootTransform * desc.worldTransform_;
+        info.boundingBox_ = desc.worldBoundingBox_.Transformed(inverseRootTransform);
+        info.areaId_ = areaId;
 
-        ShapeType type = shape->GetShapeType();
-        if ((type == SHAPE_BOX || type == SHAPE_TRIANGLEMESH || type == SHAPE_CONVEXHULL) && shape->GetCollisionShape())
-        {
-            Matrix3x4 shapeTransform(shape->GetPosition(), shape->GetRotation(), shape->GetSize());
-
-            NavigationGeometryInfo info;
-            info.component_ = shape;
-            info.transform_ = inverseRootTransform * node->GetWorldTransform() * shapeTransform;
-            info.boundingBox_ = shape->GetWorldBoundingBox().Transformed(inverseRootTransform);
-            info.areaId_ = areaId;
-
-            geometryList.push_back(info);
-            collisionShapeFound = true;
-        }
+        geometryList.push_back(info);
     }
-    if (!collisionShapeFound)
-#endif
+    if (physicsGeometry.empty())
     {
         ea::vector<Drawable*> drawables;
         node->FindComponents<Drawable>(drawables, ComponentSearchFlag::SelfDerived);

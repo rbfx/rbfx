@@ -108,6 +108,8 @@ public:
     /// Return raw vertex and index data for CPU operations, or null pointers if not available. Will return data of the first vertex buffer if override data not set.
     void GetRawDataShared(ea::shared_array<unsigned char>& vertexData, unsigned& vertexSize, ea::shared_array<unsigned char>& indexData,
         unsigned& indexSize, const ea::vector<VertexElement>*& elements) const;
+    /// Return basic geometry data of the draw range.
+    void GetShapeData(ea::vector<Vector3>& vertices, ea::vector<unsigned>& indices) const;
     /// Return ray hit distance or infinity if no hit. Requires raw data to be set. Optionally return hit normal and hit uv coordinates at intersect point.
     float GetHitDistance(const Ray& ray, Vector3* outNormal = nullptr, Vector2* outUV = nullptr) const;
     /// Return whether or not the ray is inside geometry.
