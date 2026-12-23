@@ -406,6 +406,7 @@ if (URHO3D_XR)
         set (DYNAMIC_LOADER OFF CACHE BOOL "" FORCE)
     endif ()
 
+    set (BUILD_WITH_SYSTEM_JSONCPP OFF CACHE BOOL "" FORCE)
     add_subdirectory(OpenXRSDK EXCLUDE_FROM_ALL)
     install_third_party_libs(openxr_loader)
 
