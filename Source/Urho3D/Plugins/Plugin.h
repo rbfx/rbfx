@@ -84,6 +84,8 @@ protected:
     virtual void Suspend(Archive& output) {}
     /// Called on ResumeApplication().
     virtual void Resume(Archive* input, bool differentVersion) {}
+    /// Called on Dispose().
+    virtual void Shutdown() {}
 
 private:
     ea::string pluginName_;
