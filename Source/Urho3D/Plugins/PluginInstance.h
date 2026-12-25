@@ -29,8 +29,7 @@ public:
     Plugin* GetPlugin() const { return plugin_; }
 
     /// Mark plugin for unloading. Plugin will be unloaded at the end of current frame.
-    /// A plugin without reload support ignores the request. PluginManager uses force on destruction.
-    void Unload(bool force = false);
+    void Unload() { unloading_ = true; }
     /// Returns whether the plugin is about to be unloaded.
     bool IsUnloading() const { return unloading_; }
 

@@ -76,7 +76,6 @@ static unsigned temporaryDirectoryRevision = 0;
 /// @}
 
 /// Return the program directory, then the directories in EP_PLUGIN_PATHS.
-/// Relative paths are relative to the program directory, the same as EP_RESOURCE_PREFIX_PATHS.
 StringVector GetPluginDirectories(Context* context, const ea::string& programDir)
 {
     StringVector result{programDir};
@@ -90,13 +89,6 @@ StringVector GetPluginDirectories(Context* context, const ea::string& programDir
         }
     }
     return result;
-}
-
-/// Return whether the plugin stays loaded during hot-reload. All plugins unload when PluginManager is destroyed.
-bool IsKeptOnReload(const PluginInstance& plugin)
-{
-    const Plugin* application = plugin.GetPlugin();
-    return application && !application->IsReloadSupported() && !plugin.IsUnloading();
 }
 
 } // namespace
@@ -202,8 +194,7 @@ void PluginStack::LoadPlugins()
 {
     for (const PluginInfo& info : applications_)
     {
-        // A plugin without reload support can stay loaded from the previous stack.
-        if (info.plugin_ && !info.plugin_->IsLoaded())
+        if (info.plugin_)
             info.plugin_->LoadPlugin();
     }
 }
@@ -212,8 +203,7 @@ void PluginStack::UnloadPlugins()
 {
     for (const PluginInfo& info : ea::reverse(applications_))
     {
-        // A plugin without reload support unloads on PluginManager destruction.
-        if (info.plugin_ && info.plugin_->IsReloadSupported())
+        if (info.plugin_)
             info.plugin_->UnloadPlugin();
     }
 }
@@ -384,20 +374,11 @@ PluginManager::PluginManager(Context* context)
 PluginManager::~PluginManager()
 {
     for (const auto& [name, plugin] : dynamicPlugins_)
-        plugin->Unload(true);
+        plugin->Unload();
 
     // Could have called PerformUnload() above,
     // but this way we get a consistent log message informing that module was unloaded.
     Update(true);
-
-    // Releasing pluginStack_ first stops all plugins and unloads the plugins that can use the static plugins.
-    pluginStack_ = nullptr;
-
-    for (const auto& [name, application] : staticPlugins_)
-    {
-        if (application->IsLoaded())
-            application->UnloadPlugin();
-    }
 }
 
 void PluginManager::SerializeInBlock(Archive& archive)
@@ -459,12 +440,6 @@ void PluginManager::QuitApplication()
 
 void PluginManager::SetPluginsLoaded(const StringVector& plugins)
 {
-    ForEachPlugin([&](Plugin* application, const ea::string& name, unsigned)
-    {
-        if (application->IsLoaded() && !application->IsReloadSupported() && !plugins.contains(name))
-            URHO3D_LOGWARNING("Plugin '{}' does not support reload. It stays loaded until restart", name);
-    });
-
     loadedPlugins_ = plugins;
     reloadPending_ = true;
     listRevision_ = ea::max(1u, listRevision_ + 1);
@@ -616,7 +591,8 @@ void PluginManager::Update(bool exiting)
 
     for (const auto& [name, plugin] : dynamicPlugins_)
     {
-        if ((reloadPending_ || plugin->IsUnloading()) && !IsKeptOnReload(*plugin))
+        const bool canReload = !plugin->GetPlugin() || plugin->GetPlugin()->IsReloadSupported();
+        if ((reloadPending_ && canReload) || plugin->IsUnloading())
             PerformPluginUnload(plugin);
     }
 
@@ -646,8 +622,13 @@ void PluginManager::Update(bool exiting)
 
 void PluginManager::CheckOutOfDatePlugins()
 {
+    // Ignore out-of-date plugins if they cannot be reloaded anyway
     const auto isOutOfDate = [](const auto& elem)
-    { return !IsKeptOnReload(*elem.second) && elem.second->IsOutOfDate(); };
+    {
+        Plugin* plugin = elem.second->GetPlugin();
+        return plugin && plugin->IsReloadSupported() && elem.second->IsOutOfDate();
+    };
+
     pluginsOutOfDate_ = ea::any_of(dynamicPlugins_.begin(), dynamicPlugins_.end(), isOutOfDate);
 }
 

@@ -48,40 +48,27 @@ TEST_CASE("Plugin directories are the program directory and then EP_PLUGIN_PATHS
 namespace
 {
 
-struct PluginCounters
-{
-    int numLoads_{};
-    int numUnloads_{};
-};
-
-class CountingPlugin : public Plugin
+class FakePlugin : public Plugin
 {
 public:
-    CountingPlugin(Context* context, PluginCounters& counters, bool reloadSupported)
+    FakePlugin(Context* context, const ea::string& name, bool reloadSupported)
         : Plugin(context)
-        , counters_(counters)
         , reloadSupported_(reloadSupported)
     {
+        SetPluginName(name);
     }
 
     bool IsReloadSupported() const override { return reloadSupported_; }
 
-protected:
-    void Load() override { ++counters_.numLoads_; }
-    void Unload() override { ++counters_.numUnloads_; }
-
 private:
-    PluginCounters& counters_;
     const bool reloadSupported_;
 };
 
-/// Plugin instance without a library. It creates a new plugin object on each load, as a library does.
 class FakePluginInstance : public PluginInstance
 {
 public:
-    FakePluginInstance(Context* context, const ea::string& name, PluginCounters& counters, bool reloadSupported)
+    FakePluginInstance(Context* context, const ea::string& name, bool reloadSupported)
         : PluginInstance(context)
-        , counters_(counters)
         , reloadSupported_(reloadSupported)
     {
         SetName(name);
@@ -89,8 +76,7 @@ public:
 
     bool Load() override
     {
-        plugin_ = MakeShared<CountingPlugin>(context_, counters_, reloadSupported_);
-        plugin_->SetPluginName(name_);
+        plugin_ = MakeShared<FakePlugin>(context_, GetName(), reloadSupported_);
         return true;
     }
 
@@ -98,13 +84,13 @@ public:
     {
         if (!plugin_)
             return false;
+
         plugin_->Dispose();
         plugin_ = nullptr;
         return true;
     }
 
 private:
-    PluginCounters& counters_;
     const bool reloadSupported_;
 };
 
@@ -114,46 +100,34 @@ TEST_CASE("Plugin without reload support stays loaded when other plugins reload"
 {
     auto context = Tests::GetOrCreateContext(Tests::CreateCompleteContext);
 
-    PluginCounters reloadable;
-    PluginCounters kept;
-    PluginCounters keptStatic;
     {
         const auto pluginManager = MakeShared<PluginManager>(context);
-        pluginManager->AddDynamicPlugin(new FakePluginInstance(context, "Test.Reloadable", reloadable, true));
-        const auto keptInstance = MakeShared<FakePluginInstance>(context, "Test.Kept", kept, false);
-        pluginManager->AddDynamicPlugin(keptInstance);
-        const auto staticPlugin = MakeShared<CountingPlugin>(context, keptStatic, false);
-        staticPlugin->SetPluginName("Test.KeptStatic");
-        pluginManager->AddStaticPlugin(staticPlugin);
 
-        pluginManager->SetPluginsLoaded({"Test.Reloadable", "Test.Kept", "Test.KeptStatic"});
+        const auto reloadablePlugin = MakeShared<FakePluginInstance>(context, "Test.Reloadable", true);
+        const auto nonReloadablePlugin = MakeShared<FakePluginInstance>(context, "Test.NonReloadableDynamic", false);
+
+        pluginManager->AddDynamicPlugin(reloadablePlugin);
+        pluginManager->AddDynamicPlugin(nonReloadablePlugin);
+
+        pluginManager->SetPluginsLoaded({"Test.Reloadable", "Test.NonReloadableDynamic"});
         pluginManager->Commit();
-        REQUIRE(reloadable.numLoads_ == 1);
-        REQUIRE(kept.numLoads_ == 1);
-        REQUIRE(keptStatic.numLoads_ == 1);
 
+        const WeakPtr<Plugin> oldDynamicReloadablePlugin{reloadablePlugin->GetPlugin()};
+        const WeakPtr<Plugin> oldDynamicNonReloadablePlugin{nonReloadablePlugin->GetPlugin()};
+
+        // Non-reloadable plugin stays loaded even after reload
         pluginManager->Reload();
         pluginManager->Commit();
-        REQUIRE(reloadable.numLoads_ == 2);
-        REQUIRE(reloadable.numUnloads_ == 1);
-        REQUIRE(kept.numLoads_ == 1);
-        REQUIRE(kept.numUnloads_ == 0);
-        REQUIRE(keptStatic.numLoads_ == 1);
-        REQUIRE(keptStatic.numUnloads_ == 0);
 
-        // A plugin without reload support stays loaded after it is removed from the list.
-        pluginManager->SetPluginsLoaded({"Test.Reloadable", "Test.KeptStatic"});
-        pluginManager->Commit();
-        REQUIRE(kept.numUnloads_ == 0);
-        REQUIRE(pluginManager->IsPluginLoaded("Test.Kept"));
+        REQUIRE(reloadablePlugin->GetPlugin() != oldDynamicReloadablePlugin);
+        REQUIRE(nonReloadablePlugin->GetPlugin() == oldDynamicNonReloadablePlugin);
 
-        // A plugin without reload support ignores an unload request.
-        keptInstance->Unload();
+        // Non-reloadable plugin stays loaded after it is removed from the list.
+        pluginManager->SetPluginsLoaded({});
         pluginManager->Commit();
-        REQUIRE(kept.numUnloads_ == 0);
-        REQUIRE(pluginManager->IsPluginLoaded("Test.Kept"));
+
+        REQUIRE(reloadablePlugin->GetPlugin() == nullptr);
+        REQUIRE(nonReloadablePlugin->GetPlugin() == oldDynamicNonReloadablePlugin);
     }
-    REQUIRE(kept.numUnloads_ == 1);
-    REQUIRE(keptStatic.numUnloads_ == 1);
 }
 #endif

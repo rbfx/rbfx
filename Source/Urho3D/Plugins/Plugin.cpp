@@ -10,7 +10,6 @@
 #include "Urho3D/IO/Archive.h"
 #include "Urho3D/IO/ArchiveSerialization.h"
 #include "Urho3D/IO/Log.h"
-#include "Urho3D/Plugins/PluginInstance.h"
 #include "Urho3D/Plugins/PluginManager.h"
 
 namespace Urho3D
@@ -145,16 +144,6 @@ ExecutablePlugin::ExecutablePlugin(Context* context)
 
 ExecutablePlugin::~ExecutablePlugin()
 {
-}
-
-void PluginInstance::Unload(bool force)
-{
-    if (!force && plugin_ && !plugin_->IsReloadSupported())
-    {
-        URHO3D_LOGWARNING("Plugin '{}' does not support reload. It stays loaded until restart", name_);
-        return;
-    }
-    unloading_ = true;
 }
 
 }
