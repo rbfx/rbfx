@@ -6,9 +6,8 @@
 
 #include <Urho3D/Urho3D.h>
 
-/// Export macro of EditorLibrary. It follows the pattern of URHO3D_API.
-/// A shared EditorLibrary exports only the annotated classes and functions on Windows.
-/// An editor plugin gets a link error for a type without this macro. Then add the macro to that type.
+/// Macro for public EditorLibrary API.
+/// \todo Mark all public classes and functions.
 #ifdef URHO3D_STATIC
 #   define URHO3D_EDITOR_API
 #elif defined(URHO3D_EDITOR_EXPORTS)
