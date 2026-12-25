@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "../EditorApi.h"
+
 #include "../Core/CommonEditorActionBuilders.h"
 #include "../Core/UndoManager.h"
 
@@ -30,7 +32,7 @@ public:
 };
 
 /// Composite action.
-class CompositeEditorAction : public EditorAction
+class URHO3D_EDITOR_API CompositeEditorAction : public EditorAction
 {
 public:
     /// Add action to composite.
@@ -159,7 +161,7 @@ private:
 };
 
 /// Change attribute values of a components.
-class ChangeComponentAttributesAction : public EditorAction
+class URHO3D_EDITOR_API ChangeComponentAttributesAction : public EditorAction
 {
 public:
     template <class T>
@@ -197,7 +199,7 @@ private:
 };
 
 /// Reorder node in the parent node.
-class ReorderNodeAction : public EditorAction
+class URHO3D_EDITOR_API ReorderNodeAction : public EditorAction
 {
 public:
     ReorderNodeAction(Node* node, unsigned oldIndex, unsigned newIndex);

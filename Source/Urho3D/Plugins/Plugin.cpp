@@ -43,6 +43,8 @@ void Plugin::Dispose()
         StopApplication();
     if (isLoaded_)
         UnloadPlugin();
+
+    Shutdown();
 }
 
 void Plugin::LoadPlugin()

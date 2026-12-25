@@ -17,8 +17,11 @@ list (REMOVE_ITEM SOURCE_FILES Editor.cpp)
 group_sources()
 
 # Always export Editor without entry point as EditorLibrary.
-# TODO: Support SHARED EditorLibrary for external Editor plugins.
-add_library (EditorLibrary STATIC ${SOURCE_FILES})
+# A shared EditorLibrary lets external plugins extend the stock Editor.
+add_library (EditorLibrary ${SOURCE_FILES})
+if (BUILD_SHARED_LIBS)
+    target_compile_definitions (EditorLibrary PRIVATE URHO3D_EDITOR_EXPORTS=1)
+endif ()
 
 target_include_directories(EditorLibrary PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>
@@ -47,7 +50,11 @@ install_tools(${EDITOR_TARGETS})
 foreach (EDITOR_TARGET ${EDITOR_TARGETS})
     install_target_runtime_deps(TARGET ${EDITOR_TARGET} COMPONENT Tools)
 endforeach ()
-install (TARGETS EditorLibrary EXPORT Urho3D ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install (TARGETS EditorLibrary EXPORT Urho3D
+    LIBRARY DESTINATION ${CMAKE_INSTALL_BINDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
 install (DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/Tools
     FILES_MATCHING PATTERN "*.h" PATTERN "*.hpp"

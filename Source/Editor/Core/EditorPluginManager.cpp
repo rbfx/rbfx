@@ -21,6 +21,11 @@ void EditorPluginManager::AddPlugin(SharedPtr<EditorPlugin> plugin)
     plugins_.push_back(plugin);
 }
 
+void EditorPluginManager::RemovePlugin(const ea::string& name)
+{
+    ea::erase_if(plugins_, [&](EditorPlugin* plugin) { return plugin->GetName() == name; });
+}
+
 void EditorPluginManager::Apply(Object* target)
 {
     for (EditorPlugin* plugin : plugins_)
