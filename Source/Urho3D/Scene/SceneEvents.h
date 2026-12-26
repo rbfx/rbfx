@@ -129,6 +129,14 @@ URHO3D_EVENT(E_COMPONENTREMOVED, ComponentRemoved)
     URHO3D_PARAM(P_COMPONENT, Component);          // Component pointer
 }
 
+/// A component has changed its index in the component list of a node.
+URHO3D_EVENT(E_COMPONENTREORDERED, ComponentReordered)
+{
+    URHO3D_PARAM(P_SCENE, Scene);                  // Scene pointer
+    URHO3D_PARAM(P_NODE, Node);                    // Node pointer
+    URHO3D_PARAM(P_COMPONENT, Component);          // Component pointer
+}
+
 /// A node's name has changed.
 URHO3D_EVENT(E_NODENAMECHANGED, NodeNameChanged)
 {

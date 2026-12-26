@@ -1218,6 +1218,18 @@ void Node::ReorderComponent(Component* component, unsigned index)
     SharedPtr<Component> componentShared(component);
     components_.erase_first(componentShared);
     components_.insert_at(index, componentShared);
+
+    if (scene_)
+    {
+        using namespace ComponentReordered;
+
+        VariantMap& eventData = GetEventDataMap();
+        eventData[P_SCENE] = scene_;
+        eventData[P_NODE] = this;
+        eventData[P_COMPONENT] = component;
+
+        scene_->SendEvent(E_COMPONENTREORDERED, eventData);
+    }
 }
 
 Node* Node::Clone(Node* parent)
