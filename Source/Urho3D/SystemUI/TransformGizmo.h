@@ -73,8 +73,39 @@ private:
     static Matrix4 internalTransformMatrix;
 };
 
+/// Object that the transform gizmo moves. By default it is one object with one transform.
+class URHO3D_API TransformTarget
+{
+public:
+    virtual ~TransformTarget() = default;
+
+    /// Return the transform of the gizmo. The gizmo ignores it during a drag.
+    virtual Matrix3x4 GetWorldTransform(bool pivoted) const = 0;
+    /// Return the gizmo operation. The argument is the operation that the user chose.
+    virtual TransformGizmoOperation GetOperation(TransformGizmoOperation requested) const { return requested; }
+    /// Return true if the target applies the Ctrl snap itself.
+    virtual bool HasOwnSnap() const { return false; }
+    /// Return true if the mouse belongs to the target, also away from the gizmo.
+    virtual bool IsMouseExclusive() const { return false; }
+
+    /// Show the gizmo and apply its change. Return true during a drag.
+    bool Manipulate(const TransformGizmo& gizmo, TransformGizmoOperation op, TransformGizmoAxes axes, bool local,
+        bool pivoted, const Vector3& snap);
+
+protected:
+    /// Apply a change from the gizmo. The arguments are in the space of TransformGizmo deltas.
+    /// The default implementations change the transform of one object and call SetWorldTransform.
+    /// @{
+    virtual void Translate(const Vector3& delta, bool pivoted);
+    virtual void Rotate(const Quaternion& delta, const Vector3& anchor, bool pivoted);
+    virtual void Scale(const Vector3& delta, const Vector3& anchor, bool pivoted);
+    /// @}
+    /// Called if the gizmo changed the transform. The argument applies to GetWorldTransform().
+    virtual void SetWorldTransform(const Matrix3x4& transform) {}
+};
+
 /// Gizmo for manipulating a set of scene nodes.
-class URHO3D_API TransformNodesGizmo
+class URHO3D_API TransformNodesGizmo : public TransformTarget
 {
 public:
     Signal<void(Node* node, const Transform& oldTransform), TransformNodesGizmo> OnNodeTransformChanged;
@@ -88,19 +119,14 @@ public:
     }
     explicit TransformNodesGizmo(Node* activeNode);
 
-    /// Manipulate nodes.
-    bool Manipulate(const TransformGizmo& gizmo, TransformGizmoOperation op, TransformGizmoAxes axes, bool local,
-        bool pivoted, const Vector3& snap);
+    Matrix3x4 GetWorldTransform(bool pivoted) const override;
+
+protected:
+    void Translate(const Vector3& delta, bool pivoted) override;
+    void Rotate(const Quaternion& delta, const Vector3& anchor, bool pivoted) override;
+    void Scale(const Vector3& delta, const Vector3& anchor, bool pivoted) override;
 
 private:
-    Matrix4 GetGizmoTransform(bool pivoted) const;
-    bool ManipulatePosition(
-        const TransformGizmo& gizmo, TransformGizmoAxes axes, bool local, bool pivoted, const Vector3& snap);
-    bool ManipulateRotation(
-        const TransformGizmo& gizmo, TransformGizmoAxes axes, bool local, bool pivoted, const Vector3& snap);
-    bool ManipulateScale(
-        const TransformGizmo& gizmo, TransformGizmoAxes axes, bool local, bool pivoted, const Vector3& snap);
-
     WeakPtr<const Node> activeNode_;
     ea::vector<WeakPtr<Node>> nodes_;
 };

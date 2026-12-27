@@ -1150,6 +1150,16 @@ void SceneViewTab::UpdateAddons(SceneViewPage& page)
         addon->Render(page);
 }
 
+TransformTarget* SceneViewTab::FindTransformTarget(SceneViewPage& page) const
+{
+    for (SceneViewAddon* addon : addonsByInputPriority_)
+    {
+        if (TransformTarget* target = addon->GetTransformTarget(page))
+            return target;
+    }
+    return nullptr;
+}
+
 void SceneViewTab::UpdateCameraRay()
 {
     SceneViewPage* activePage = GetActivePage();

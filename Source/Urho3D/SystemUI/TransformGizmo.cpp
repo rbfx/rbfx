@@ -183,118 +183,132 @@ void TransformGizmo::PrepareToManipulate() const
     ImGuizmo::SetOrthographic(camera_->IsOrthographic());
 }
 
+bool TransformTarget::Manipulate(const TransformGizmo& gizmo, TransformGizmoOperation op, TransformGizmoAxes axes,
+    bool local, bool pivoted, const Vector3& snap)
+{
+    if (op == TransformGizmoOperation::None)
+        return false;
+
+    const Matrix3x4 anchorTransform = GetWorldTransform(pivoted);
+    const Matrix4 matrix = anchorTransform.ToMatrix4();
+
+    // A delta has a value during a drag.
+    switch (op)
+    {
+    case TransformGizmoOperation::Translate:
+    {
+        const auto delta = gizmo.ManipulatePosition(matrix, axes, local, snap);
+        if (delta && *delta != Vector3::ZERO)
+            Translate(*delta, pivoted);
+        return delta.has_value();
+    }
+
+    case TransformGizmoOperation::Rotate:
+    {
+        const auto delta = gizmo.ManipulateRotation(matrix, axes, local, snap.x_);
+        if (delta && *delta != Quaternion::IDENTITY)
+            Rotate(*delta, anchorTransform.Translation(), pivoted);
+        return delta.has_value();
+    }
+
+    case TransformGizmoOperation::Scale:
+    {
+        const auto delta = gizmo.ManipulateScale(matrix, axes, local, snap.x_);
+        if (delta && *delta != Vector3::ONE)
+            Scale(*delta, anchorTransform.Translation(), pivoted);
+        return delta.has_value();
+    }
+
+    default: return false;
+    }
+}
+
+void TransformTarget::Translate(const Vector3& delta, bool pivoted)
+{
+    Transform transform = Transform::FromMatrix3x4(GetWorldTransform(pivoted));
+    transform.position_ += delta;
+    SetWorldTransform(transform.ToMatrix3x4());
+}
+
+void TransformTarget::Rotate(const Quaternion& delta, const Vector3& anchor, bool pivoted)
+{
+    Transform transform = Transform::FromMatrix3x4(GetWorldTransform(pivoted));
+    transform.rotation_ = (delta * transform.rotation_).Normalized();
+    SetWorldTransform(transform.ToMatrix3x4());
+}
+
+void TransformTarget::Scale(const Vector3& delta, const Vector3& anchor, bool pivoted)
+{
+    Transform transform = Transform::FromMatrix3x4(GetWorldTransform(pivoted));
+    transform.scale_ *= delta;
+    SetWorldTransform(transform.ToMatrix3x4());
+}
+
 TransformNodesGizmo::TransformNodesGizmo(Node* activeNode)
     : activeNode_(activeNode)
     , nodes_{WeakPtr<Node>{activeNode}}
 {
 }
 
-bool TransformNodesGizmo::Manipulate(const TransformGizmo& gizmo, TransformGizmoOperation op, TransformGizmoAxes axes,
-    bool local, bool pivoted, const Vector3& snap)
-{
-    switch (op)
-    {
-    case TransformGizmoOperation::Translate: return ManipulatePosition(gizmo, axes, local, pivoted, snap);
-
-    case TransformGizmoOperation::Rotate: return ManipulateRotation(gizmo, axes, local, pivoted, snap);
-
-    case TransformGizmoOperation::Scale: return ManipulateScale(gizmo, axes, local, pivoted, snap);
-
-    default: return false;
-    }
-}
-
-Matrix4 TransformNodesGizmo::GetGizmoTransform(bool pivoted) const
+Matrix3x4 TransformNodesGizmo::GetWorldTransform(bool pivoted) const
 {
     if (pivoted && activeNode_)
-        return activeNode_->GetWorldTransform().ToMatrix4();
+        return activeNode_->GetWorldTransform();
     else if (nodes_.size() == 1)
-        return (**nodes_.begin()).GetWorldTransform().ToMatrix4();
+        return (**nodes_.begin()).GetWorldTransform();
     else
     {
         Vector3 centerPosition;
         for (Node* node : nodes_)
             centerPosition += node->GetWorldPosition();
         centerPosition /= nodes_.size();
-        return Matrix3x4{centerPosition, Quaternion::IDENTITY, Vector3::ONE}.ToMatrix4();
+        return Matrix3x4{centerPosition, Quaternion::IDENTITY, Vector3::ONE};
     }
 }
 
-bool TransformNodesGizmo::ManipulatePosition(
-    const TransformGizmo& gizmo, TransformGizmoAxes axes, bool local, bool pivoted, const Vector3& snap)
+void TransformNodesGizmo::Translate(const Vector3& delta, bool pivoted)
 {
-    const auto delta = gizmo.ManipulatePosition(GetGizmoTransform(pivoted), axes, local, snap);
-    if (!delta)
-        return false;
-
-    if (*delta == Vector3::ZERO)
-        return true;
-
     for (Node* node : nodes_)
     {
         if (node)
         {
             const Transform& oldTransform = node->GetTransform();
-            node->Translate(*delta, TS_WORLD);
+            node->Translate(delta, TS_WORLD);
             OnNodeTransformChanged(this, node, oldTransform);
         }
     }
-
-    return true;
 }
 
-bool TransformNodesGizmo::ManipulateRotation(
-    const TransformGizmo& gizmo, TransformGizmoAxes axes, bool local, bool pivoted, const Vector3& snap)
+void TransformNodesGizmo::Rotate(const Quaternion& delta, const Vector3& anchor, bool pivoted)
 {
-    const Matrix4 anchorTransform = GetGizmoTransform(pivoted);
-    const auto delta = gizmo.ManipulateRotation(anchorTransform, axes, local, snap.x_);
-    if (!delta)
-        return false;
-
-    if (*delta == Quaternion::IDENTITY)
-        return true;
-
     for (Node* node : nodes_)
     {
         if (node)
         {
             const Transform& oldTransform = node->GetTransform();
             if (pivoted)
-                node->Rotate(*delta, TS_WORLD);
+                node->Rotate(delta, TS_WORLD);
             else
-                node->RotateAround(anchorTransform.Translation(), *delta, TS_WORLD);
+                node->RotateAround(anchor, delta, TS_WORLD);
             OnNodeTransformChanged(this, node, oldTransform);
         }
     }
-
-    return true;
 }
 
-bool TransformNodesGizmo::ManipulateScale(
-    const TransformGizmo& gizmo, TransformGizmoAxes axes, bool local, bool pivoted, const Vector3& snap)
+void TransformNodesGizmo::Scale(const Vector3& delta, const Vector3& anchor, bool pivoted)
 {
-    const Matrix4 anchorTransform = GetGizmoTransform(pivoted);
-    const auto delta = gizmo.ManipulateScale(anchorTransform, axes, local, snap.x_);
-    if (!delta)
-        return false;
-
-    if (*delta == Vector3::ONE)
-        return true;
-
     for (Node* node : nodes_)
     {
         if (node)
         {
             const Transform& oldTransform = node->GetTransform();
             if (pivoted)
-                node->Scale(*delta);
+                node->Scale(delta);
             else
-                node->ScaleAround(anchorTransform.Translation(), *delta, TS_WORLD);
+                node->ScaleAround(anchor, delta, TS_WORLD);
             OnNodeTransformChanged(this, node, oldTransform);
         }
     }
-
-    return true;
 }
 
 } // namespace Urho3D

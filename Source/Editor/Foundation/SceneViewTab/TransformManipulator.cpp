@@ -99,35 +99,43 @@ void TransformManipulator::ProcessInput(SceneViewPage& scenePage, bool& mouseCon
         return;
     const Settings& cfg = settings_->GetValues();
 
-    const auto& nodes = scenePage.selection_.GetEffectiveNodes();
-    if (nodes.empty())
+    // The selected nodes are the default target.
+    TransformTarget* target = owner_->FindTransformTarget(scenePage);
+    if (!target)
+        target = GetSelectionTarget(scenePage);
+    if (!target)
         return;
-
-    EnsureGizmoInitialized(scenePage);
 
     if (!mouseConsumed)
     {
-        Camera* camera = scenePage.renderer_->GetCamera();
-        const TransformGizmo gizmo{camera, scenePage.contentArea_};
+        const TransformGizmoOperation op = target->GetOperation(operation_);
+        const TransformGizmo gizmo{scenePage.renderer_->GetCamera(), scenePage.contentArea_};
 
-        const bool needSnap = ui::IsKeyDown(KEY_CTRL);
-        const Vector3 snapValue = needSnap ? cfg.GetSnapValue(operation_) : Vector3::ZERO;
-        if (transformNodesGizmo_->Manipulate(gizmo, operation_, GetCurrentAxes(), isLocal_, isPivoted_, snapValue))
+        const bool needSnap = !target->HasOwnSnap() && ui::IsKeyDown(KEY_CTRL);
+        const Vector3 snapValue = needSnap ? cfg.GetSnapValue(op) : Vector3::ZERO;
+        if (target->Manipulate(gizmo, op, GetCurrentAxes(op), isLocal_, isPivoted_, snapValue))
             mouseConsumed = true;
     }
+
+    if (target->IsMouseExclusive())
+        mouseConsumed = true;
 }
 
-TransformGizmoAxes TransformManipulator::GetCurrentAxes() const
+TransformGizmoAxes TransformManipulator::GetCurrentAxes(TransformGizmoOperation op) const
 {
     static const auto xyz = TransformGizmoAxis::X | TransformGizmoAxis::Y | TransformGizmoAxis::Z;
-    if (operation_ == TransformGizmoOperation::Rotate && settings_->GetValues().screenRotation_)
+    if (op == TransformGizmoOperation::Rotate && settings_->GetValues().screenRotation_)
         return xyz | TransformGizmoAxis::Screen;
     else
         return xyz;
 }
 
-void TransformManipulator::EnsureGizmoInitialized(SceneViewPage& scenePage)
+TransformTarget* TransformManipulator::GetSelectionTarget(SceneViewPage& scenePage)
 {
+    const auto& nodes = scenePage.selection_.GetEffectiveNodes();
+    if (nodes.empty())
+        return nullptr;
+
     if (scenePage.selection_.GetRevision() != selectionRevision_ || scenePage.scene_ != selectionScene_)
     {
         selectionRevision_ = scenePage.selection_.GetRevision();
@@ -137,11 +145,12 @@ void TransformManipulator::EnsureGizmoInitialized(SceneViewPage& scenePage)
 
     if (!transformNodesGizmo_)
     {
-        const auto& nodes = scenePage.selection_.GetEffectiveNodes();
         const Node* activeNode = scenePage.selection_.GetActiveNode();
         transformNodesGizmo_ = TransformNodesGizmo{activeNode, nodes.begin(), nodes.end()};
         transformNodesGizmo_->OnNodeTransformChanged.Subscribe(this, &TransformManipulator::OnNodeTransformChanged);
     }
+
+    return &*transformNodesGizmo_;
 }
 
 void TransformManipulator::OnNodeTransformChanged(Node* node, const Transform& oldTransform)

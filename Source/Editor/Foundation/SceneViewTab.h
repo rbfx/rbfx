@@ -14,6 +14,7 @@
 #include <Urho3D/Graphics/OctreeQuery.h>
 #include <Urho3D/Scene/Scene.h>
 #include <Urho3D/Scene/SceneResource.h>
+#include <Urho3D/SystemUI/TransformGizmo.h>
 #include <Urho3D/Utility/SceneRendererToTexture.h>
 #include <Urho3D/Utility/SceneSelection.h>
 #include <Urho3D/Utility/PackedSceneData.h>
@@ -103,6 +104,8 @@ public:
     virtual void Initialize(SceneViewPage& page) {}
     /// Process input.
     virtual void ProcessInput(SceneViewPage& page, bool& mouseConsumed) {}
+    /// Return the transform target of this frame, or null. The first target in the input priority order wins.
+    virtual TransformTarget* GetTransformTarget(SceneViewPage& page) { return nullptr; }
     /// Update and render addon.
     virtual void Render(SceneViewPage& page) {}
     /// Apply hotkeys for given addon.
@@ -141,6 +144,9 @@ class URHO3D_EDITOR_API SceneViewTab : public ResourceEditorTab
     URHO3D_OBJECT(SceneViewTab, ResourceEditorTab);
 
 public:
+    /// Return the transform target of the addons, or null.
+    TransformTarget* FindTransformTarget(SceneViewPage& page) const;
+
     Signal<void(SceneViewPage& page, const Vector3& position)> OnLookAt;
     Signal<void(SceneViewPage& page, Scene* scene, SceneSelection& selection)> OnSelectionEditMenu;
 

@@ -77,9 +77,10 @@ public:
     /// @}
 
 private:
-    void EnsureGizmoInitialized(SceneViewPage& scenePage);
+    /// Return the target of the selected nodes, or null if no node is selected.
+    TransformTarget* GetSelectionTarget(SceneViewPage& scenePage);
     void OnNodeTransformChanged(Node* node, const Transform& oldTransform);
-    TransformGizmoAxes GetCurrentAxes() const;
+    TransformGizmoAxes GetCurrentAxes(TransformGizmoOperation op) const;
 
     const WeakPtr<SettingsPage> settings_;
 
