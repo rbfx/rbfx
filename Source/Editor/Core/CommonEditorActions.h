@@ -37,6 +37,7 @@ class URHO3D_EDITOR_API CompositeEditorAction : public EditorAction
 public:
     /// Add action to composite.
     void AddAction(const SharedPtr<EditorAction>& action) { actions_.push_back(action); }
+    bool IsEmpty() const { return actions_.empty(); }
     template <class T, class... Args> void EmplaceAction(Args&&... args)
     {
         actions_.push_back(MakeShared<T>(ea::forward<Args>(args)...));
@@ -77,7 +78,7 @@ private:
 };
 
 /// Create or remove component.
-class CreateRemoveComponentAction : public EditorAction
+class URHO3D_EDITOR_API CreateRemoveComponentAction : public EditorAction
 {
 public:
     CreateRemoveComponentAction(Component* component, bool removed);
@@ -223,7 +224,7 @@ private:
 };
 
 /// Reorder component in the node.
-class ReorderComponentAction : public EditorAction
+class URHO3D_EDITOR_API ReorderComponentAction : public EditorAction
 {
 public:
     ReorderComponentAction(Component* component, unsigned oldIndex, unsigned newIndex);
