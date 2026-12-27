@@ -2146,7 +2146,6 @@ namespace IMGUIZMO_NAMESPACE
 
          if (delta != gContext.mTranslationLastDelta)
          {
-            printf("delta: %f %f %f\n", delta.x, delta.y, delta.z);
             modified = true;
          }
          gContext.mTranslationLastDelta = delta;
